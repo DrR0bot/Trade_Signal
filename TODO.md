@@ -36,11 +36,15 @@ Alerts go to ntfy (phone push) and to `data/alerts.txt`. Discord was dropped.
 
 ## 2. Check the signal on historical data
 
-- [ ] Download SEC insider data sets into `data/raw`
-- [ ] Base rates: filings per day and hour, share that pass the filter (`research`)
-- [ ] Choose a free historical price source
-- [ ] Backtest: return above market at 1, 5, 20, 60 trading days after filing, after costs
-- [ ] Write down the pass rule before looking at 2022 to 2026 results
+- [x] Download SEC insider data sets into `data/raw` (2012 Q1 to 2026 Q3: `python -m trade_signal.research.sec_history`, then `...research.history`)
+- [x] Base rates per day: 725 Form 4s, 61 with a purchase, 12 of $250K or more (2016 to 2026). Per hour is not possible: the data sets hold the filing day only
+- [x] Historical prices: Alpaca daily prices since 2016, delisted companies included (`python -m trade_signal.research.daily_prices`)
+- [x] First study: return above small companies at 1, 5, 20, 60 trading days, buying at the next day's open, before costs (`python -m trade_signal.research.event_study`)
+- [ ] Not done: the pass rule was not written down before the 2022 to 2026 results were seen, so that period is no longer an untouched check
+- [ ] Filing times: fetch the exact acceptance time of each past filing, to test buying within minutes instead of the next morning
+- [ ] Intraday study with minute prices for purchases of $250K or more: return from filing time to the close and over the next days
+- [ ] Study weaknesses to fix: bankrupt companies are valued at their last price; results are before costs; 14,000 filings dropped by the price check have not been inspected
+- [ ] Live filter: check the reported price against the market price (the history shows preferred shares and typing errors reported as purchases)
 
 ## 3. Trading through Alpaca (paper first)
 

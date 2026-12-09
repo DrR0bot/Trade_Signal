@@ -147,6 +147,33 @@ class AlpacaClient:
             return None
         return Quote(bid=quote["bp"], ask=quote["ap"], time=datetime.fromisoformat(quote["t"]))
 
+    def daily_bars(
+        self, symbols: list[str], start: date, end: date, adjustment: str = "all"
+    ) -> dict[str, list[dict]]:
+        """Daily bars for many symbols at once: symbol -> Alpaca's raw bars, oldest first.
+
+        adjustment 'all' corrects past prices for splits and dividends; 'raw' leaves them
+        as they were quoted on the day. Symbols Alpaca does not know are simply absent.
+        """
+        params = {
+            "symbols": ",".join(symbols),
+            "timeframe": "1Day",
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+            "adjustment": adjustment,
+            "feed": "sip",
+            "limit": 10000,
+        }
+        result: dict[str, list[dict]] = {}
+        while True:
+            data = self._get(DATA_URL, "/v2/stocks/bars", params)
+            for symbol, bars in (data.get("bars") or {}).items():
+                result.setdefault(symbol, []).extend(bars)
+            token = data.get("next_page_token")
+            if not token:
+                return result
+            params = {**params, "page_token": token}
+
     def bars(
         self,
         symbol: str,
