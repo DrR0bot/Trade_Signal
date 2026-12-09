@@ -1,0 +1,25 @@
+# Secrets
+.env
+
+# Virtual environment
+.venv/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Downloaded data and databases (folders are kept, contents are not)
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# Logs (folder is kept, contents are not)
+logs/*
+!logs/.gitkeep
+
+# Editor and OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

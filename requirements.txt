@@ -1,0 +1,11 @@
+# Trade Signal dependencies (Python 3.12)
+# Install: .venv\Scripts\python.exe -m pip install -r requirements.txt
+
+requests==2.34.2        # web requests: SEC EDGAR, House Clerk, Polymarket, Discord
+pdfplumber==0.11.11     # text extraction from House report PDFs
+python-dotenv==1.2.4    # loads settings from .env
+pandas==3.1.2           # base rates and backtest
+pytest==9.2.0           # tests
+
+# Add only if the Senate site blocks plain requests:
+# playwright
