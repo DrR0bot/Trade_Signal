@@ -10,20 +10,29 @@ Mark an item done by changing `[ ]` to `[x]`.
 - [x] Python 3.12 virtual environment created (`.venv`)
 - [x] Dependencies installed and pinned (`requirements.txt`)
 - [x] Settings template created (`.env.example`)
-- [ ] **You:** copy `.env.example` to `.env` and add your SEC contact name and email
-- [ ] **You:** create a Discord server and channel webhook; add the URL to `.env`
+- [x] `.env` holds your SEC contact name and email, and a random ntfy topic
+- [ ] **You:** install the ntfy app on your phone and subscribe to the topic in `.env`
 - [ ] **You:** decide where the bot runs (PC left on, or a small cloud server)
 - [x] `.gitignore` added (excludes `.env`, `.venv`, caches, and the contents of `data` and `logs`)
-- [ ] **You:** create the git repository
+- [x] **You:** create the git repository
 
 ## 1. SEC insider alerts (first working version)
 
-- [ ] Local database of seen filings (`trade_signal/storage`)
-- [ ] Form 4 collector: poll EDGAR, parse filings (`trade_signal/collectors`)
-- [ ] Filter: open-market purchases over $250K, no 10b5-1 trades (`trade_signal/scoring`)
-- [ ] Discord alert: 5 lines with size, price, filing link (`trade_signal/alerts`)
-- [ ] Scheduler: run every 5 minutes during EDGAR hours
-- [ ] Tests for parsing and filtering (`tests`)
+Built, passing 29 offline tests, and run once against live EDGAR (2026-12-09).
+Alerts go to ntfy (phone push) and to `data/alerts.txt`. Discord was dropped.
+
+- [x] Local database of seen filings (`trade_signal/storage/db.py`)
+- [x] Form 4 collector: poll EDGAR, parse filings (`trade_signal/collectors/sec_form4.py`)
+- [x] Filter: open-market purchases over $250K, no 10b5-1 trades (`trade_signal/scoring/insider_filter.py`)
+- [x] Alert text: 5 lines with size, price, filing link (`trade_signal/alerts/message.py`)
+- [x] ntfy push and local alert file (`trade_signal/alerts/ntfy.py`, `alert_file.py`)
+- [x] Runner: one poll, or every 5 minutes during EDGAR hours (`trade_signal/run_form4.py`)
+- [x] Tests for parsing, filtering, polling and alerts (`tests`)
+- [x] Live check against EDGAR: 50 filings read, 3 alerts, second poll fetched nothing twice
+- [x] ntfy accepted a test message (`python -m trade_signal.run_form4 --test-alert`)
+- [ ] **You:** confirm the test alert arrives on your phone
+- [ ] Run the 5-minute loop unattended for a day and review `logs/form4.log`
+- [ ] Decide whether 10% owners (funds) should alert, or only officers and directors
 
 ## 2. Check the signal on historical data
 
@@ -33,34 +42,54 @@ Mark an item done by changing `[ ]` to `[x]`.
 - [ ] Backtest: return above market at 1, 5, 20, 60 trading days after filing, after costs
 - [ ] Write down the pass rule before looking at 2022 to 2026 results
 
-## 3. House members
+## 3. Trading through Alpaca (paper first)
+
+Decided 2026-12-09: paper trading before real money. Entry and exit parameters are
+not fixed; they are to be optimised per type of signal. Approach: record each signal
+and the price path after it, replay any rule on those records, and use the paper
+account to check that real orders behave like the replay.
+
+- [x] Keep the full filing for every purchase, alerted or not, as research data
+- [x] **You:** create Alpaca paper API keys and add them to `.env` (checked: account active, $2,000 paper cash)
+- [x] Signal features per purchase: buyer role, size, number of buyers, share price, delay between trade and filing, stake increase
+- [x] Price paths: minute prices after each purchase filing, fetched from Alpaca when needed and kept locally (history goes back to 2016)
+- [x] Rule replay: apply any rule (entry delay, trailing stop, time limit) to price paths
+- [x] Report: `python -m trade_signal.research.report` compares rules over all stored purchases
+- [ ] Report by signal group (role, size, stake increase) once there are enough purchases
+- [ ] Skip or flag stocks with too little trading (on day one, 3 of 16 purchase filings, from 2 companies, had no trade for 40 to 109 minutes after the filing)
+- [x] Paper executor: `python -m trade_signal.run_trader` buys each alert and manages the sale (checked live: 2 paper purchases with trailing stops on 2026-12-09)
+- [x] Safety limits: paper keys only, $110 per alert, $330 per session, never more than account cash, one order per filing, one position per stock, `data/STOP` file halts buying
+- [x] Baseline rule: limit buy at the ask within 30 minutes of the filing, skipped while bid and ask are more than 1% apart; 5% trailing stop; sale before the close of session 5
+- [ ] **You:** run `python -m trade_signal.run_trader` in a second terminal, next to the alert loop
+- [ ] Replace the assumed 0.2% cost per side with the bid-ask gap recorded at each paper purchase (Alpaca commission is $0; regulatory fees are about 1 cent on a $110 sale)
+- [ ] Quotes: the free real-time quotes come from one exchange and jump for thinly traded stocks; count how many alerts are missed because of it before considering paid data
+- [ ] Push a phone alert when the trader buys or sells
+- [ ] Parameter study on history: best parameters per signal group, chosen on early years, judged on later years
+- [ ] Compare paper results with the replay over 4 to 8 weeks
+- [ ] Decide whether any real money is justified (day-trade limit checked: Alpaca removed the 3-day-trades rule on 2026-06-04)
+
+## 4. House members
 
 - [ ] Collector: yearly index, new periodic transaction reports
 - [ ] PDF parser for report tables; skip and count scanned reports
 - [ ] Alerts for House trades
 
-## 4. Prediction-market wallets
+## 5. Prediction-market wallets
 
 - [ ] Confirm that "whales" means Polymarket wallets for this project
 - [ ] Choose the wallets to follow and record the rule used
 - [ ] Collector: trades per wallet
 - [ ] Rule: 3 or more wallets in the same market within 15 minutes
 
-## 5. Combined score
+## 6. Combined score
 
 - [ ] Cluster buys: several insiders in the same company
 - [ ] Committee match for Congress trades
 - [ ] Single score with a threshold, tuned on the backtest
 
-## 6. Senate
+## 7. Senate
 
 - [ ] Read the Senate site's terms page
 - [ ] Try plain requests at a slow rate
 - [ ] Only if blocked: headless browser through Playwright (Obscura, or Chromium as fallback)
 - [ ] Parser and alerts for Senate trades
-
-## 7. Forward test
-
-- [ ] Log every alert with a timestamp and a hypothetical entry price
-- [ ] Review after 4 to 8 weeks against the backtest
-- [ ] Decide whether any real money is justified

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="ISO-8859-1" ?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+<title>Latest Filings - Wed, 09 Dec 2026 13:34:16 EST</title>
+<link rel="alternate" href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent"/>
+<id>https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent</id>
+<author><name>Webmaster</name><email>webmaster@sec.gov</email></author>
+<updated>2026-12-09T13:34:16-05:00</updated>
+<entry>
+<title>4 - Zagari Raffaele (0002005037) (Reporting)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/2005037/000200503726000018/0002005037-26-000018-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-09 &lt;b&gt;AccNo:&lt;/b&gt; 0002005037-26-000018 &lt;b&gt;Size:&lt;/b&gt; 5 KB</summary>
+<updated>2026-12-09T13:30:25-05:00</updated>
+<category scheme="https://www.sec.gov/" label="form type" term="4"/>
+<id>urn:tag:sec.gov,2008:accession-number=0002005037-26-000018</id>
+</entry>
+<entry>
+<title>4 - Star Bulk Carriers Corp. (0001386716) (Issuer)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/1386716/000200503726000018/0002005037-26-000018-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-09 &lt;b&gt;AccNo:&lt;/b&gt; 0002005037-26-000018 &lt;b&gt;Size:&lt;/b&gt; 5 KB</summary>
+<updated>2026-12-09T13:30:25-05:00</updated>
+<category scheme="https://www.sec.gov/" label="form type" term="4"/>
+<id>urn:tag:sec.gov,2008:accession-number=0002005037-26-000018</id>
+</entry>
+<entry>
+<title>4/A - Example Amended Filer (0001234567) (Reporting)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/1234567/000123456726000002/0001234567-26-000002-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-09 &lt;b&gt;AccNo:&lt;/b&gt; 0001234567-26-000002 &lt;b&gt;Size:&lt;/b&gt; 6 KB</summary>
+<updated>2026-12-09T13:29:40-05:00</updated>
+<category scheme="https://www.sec.gov/" label="form type" term="4/A"/>
+<id>urn:tag:sec.gov,2008:accession-number=0001234567-26-000002</id>
+</entry>
+<entry>
+<title>4 - Grabowski Todd M (0002088850) (Reporting)</title>
+<link rel="alternate" type="text/html" href="https://www.sec.gov/Archives/edgar/data/2088850/000083344426000126/0000833444-26-000126-index.htm"/>
+<summary type="html"> &lt;b&gt;Filed:&lt;/b&gt; 2026-12-09 &lt;b&gt;AccNo:&lt;/b&gt; 0000833444-26-000126 &lt;b&gt;Size:&lt;/b&gt; 11 KB</summary>
+<updated>2026-12-09T13:29:01-05:00</updated>
+<id>urn:tag:sec.gov,2008:accession-number=0000833444-26-000126</id>
+</entry>
+</feed>

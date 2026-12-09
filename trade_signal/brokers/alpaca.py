@@ -1,0 +1,190 @@
+"""Alpaca client for market data and the paper account.
+
+Live trading is deliberately impossible here: the only trading address in this
+file is the paper one, and keys that are not paper keys are refused.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+import requests
+
+PAPER_URL = "https://paper-api.alpaca.markets"
+DATA_URL = "https://data.alpaca.markets"
+
+# The free data plan serves full-market (SIP) bars only once they are 15 minutes old.
+SIP_DELAY = timedelta(minutes=16)
+EASTERN = ZoneInfo("America/New_York")
+
+
+class AlpacaError(RuntimeError):
+    """An Alpaca request failed. Messages never include the API keys."""
+
+    def __init__(self, message: str, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status  # HTTP status, when Alpaca answered
+
+
+@dataclass(frozen=True)
+class Bar:
+    time: datetime  # start of the bar, UTC
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: float
+
+
+@dataclass(frozen=True)
+class Quote:
+    bid: float
+    ask: float
+    time: datetime
+
+
+@dataclass(frozen=True)
+class Session:
+    """One trading day: when regular hours open and close."""
+
+    open: datetime
+    close: datetime
+
+
+def _utc(moment: datetime) -> str:
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class AlpacaClient:
+    def __init__(self, key: str, secret: str, session=None) -> None:
+        if not key or not secret:
+            raise AlpacaError("ALPACA_API_KEY and ALPACA_SECRET_KEY must be set in .env.")
+        if not key.startswith("PK"):
+            raise AlpacaError("Only Alpaca paper keys (they start with PK) are accepted.")
+        self._headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
+        self._session = session or requests.Session()
+
+    def _request(
+        self,
+        method: str,
+        base: str,
+        path: str,
+        params: dict | None = None,
+        body: dict | None = None,
+    ):
+        try:
+            response = self._session.request(
+                method, base + path, headers=self._headers, params=params, json=body, timeout=30
+            )
+        except requests.RequestException as exc:
+            raise AlpacaError(f"could not reach Alpaca ({type(exc).__name__})") from None
+        if response.status_code >= 400:
+            raise AlpacaError(
+                f"Alpaca returned HTTP {response.status_code} for {path}: {response.text[:200]}",
+                status=response.status_code,
+            )
+        return response.json() if response.text else None
+
+    def _get(self, base: str, path: str, params: dict | None = None):
+        return self._request("GET", base, path, params)
+
+    def _get_or_none(self, path: str, params: dict | None = None):
+        """A paper-account lookup where 'not found' is an answer, not a failure."""
+        try:
+            return self._get(PAPER_URL, path, params)
+        except AlpacaError as exc:
+            if exc.status == 404:
+                return None
+            raise
+
+    def account(self) -> dict:
+        return self._get(PAPER_URL, "/v2/account")
+
+    def clock(self) -> dict:
+        return self._get(PAPER_URL, "/v2/clock")
+
+    def calendar(self, start: date, end: date) -> list[Session]:
+        """Trading days from start to end, oldest first, with regular-hours times."""
+        days = self._get(
+            PAPER_URL, "/v2/calendar", {"start": start.isoformat(), "end": end.isoformat()}
+        )
+
+        def moment(day: str, clock: str) -> datetime:
+            return datetime.fromisoformat(f"{day}T{clock}").replace(tzinfo=EASTERN)
+
+        return [Session(moment(d["date"], d["open"]), moment(d["date"], d["close"])) for d in days]
+
+    def asset(self, symbol: str) -> dict | None:
+        return self._get_or_none(f"/v2/assets/{symbol}")
+
+    def submit_order(self, **fields) -> dict:
+        """Place an order on the paper account. Fields are Alpaca's order fields."""
+        return self._request("POST", PAPER_URL, "/v2/orders", body=fields)
+
+    def order(self, order_id: str) -> dict:
+        return self._get(PAPER_URL, f"/v2/orders/{order_id}")
+
+    def order_by_client_id(self, client_order_id: str) -> dict | None:
+        return self._get_or_none(
+            "/v2/orders:by_client_order_id", {"client_order_id": client_order_id}
+        )
+
+    def cancel_order(self, order_id: str) -> None:
+        """Ask for an order to be cancelled. An order that can no longer be cancelled is fine."""
+        try:
+            self._request("DELETE", PAPER_URL, f"/v2/orders/{order_id}")
+        except AlpacaError as exc:
+            if exc.status != 422:
+                raise
+
+    def latest_quote(self, symbol: str) -> Quote | None:
+        """Latest real-time bid and ask. The free plan covers the IEX exchange only."""
+        data = self._get(DATA_URL, f"/v2/stocks/{symbol}/quotes/latest", {"feed": "iex"})
+        quote = data.get("quote") or {}
+        if not quote.get("bp") or not quote.get("ap"):
+            return None
+        return Quote(bid=quote["bp"], ask=quote["ap"], time=datetime.fromisoformat(quote["t"]))
+
+    def bars(
+        self,
+        symbol: str,
+        start: datetime,
+        end: datetime,
+        timeframe: str = "1Min",
+        now: datetime | None = None,
+    ) -> list[Bar]:
+        """Full-market bars from start to end, split-adjusted, oldest first.
+
+        The end is pulled back to 16 minutes ago, the newest data the free plan serves.
+        """
+        end = min(end, (now or datetime.now(timezone.utc)) - SIP_DELAY)
+        if end <= start:
+            return []
+        params = {
+            "timeframe": timeframe,
+            "start": _utc(start),
+            "end": _utc(end),
+            "feed": "sip",
+            "adjustment": "split",
+            "limit": 10000,
+        }
+        bars: list[Bar] = []
+        while True:
+            data = self._get(DATA_URL, f"/v2/stocks/{symbol}/bars", params)
+            for raw in data.get("bars") or []:
+                bars.append(
+                    Bar(
+                        time=datetime.fromisoformat(raw["t"]),
+                        open=raw["o"],
+                        high=raw["h"],
+                        low=raw["l"],
+                        close=raw["c"],
+                        volume=raw["v"],
+                    )
+                )
+            token = data.get("next_page_token")
+            if not token:
+                return bars
+            params = {**params, "page_token": token}

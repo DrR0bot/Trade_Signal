@@ -139,7 +139,7 @@ Each collector works the same way:
 1. **Poll:** check the source on a schedule (every few minutes for SEC and wallets; hourly is enough for Congress).
 2. **Deduplicate:** store what has been seen so nothing is alerted twice.
 3. **Filter:** keep only what matters, for example open-market purchases over $250K.
-4. **Alert:** send the result to Discord.
+4. **Alert:** push the result to your phone through ntfy and record it in a local file.
 
 Limits:
 
@@ -151,7 +151,7 @@ Suggested build order: SEC insiders, then House, then wallets, with the Senate l
 
 ## 6. APIs, services and tools needed
 
-No paid API or data service is needed. No source requires an API key.
+No paid API or data service is needed. No data source requires an API key. Alpaca, used for paper trading and price history, needs a free key.
 
 | Need | What it is | Cost | Needed from you |
 |---|---|---|---|
@@ -159,9 +159,9 @@ No paid API or data service is needed. No source requires an API key.
 | House Clerk | Public file downloads | Free | Nothing |
 | Senate eFD | Public search site | Free | Read the terms page the script will accept for you |
 | Polymarket Data API | Public, no key | Free | Nothing |
-| Discord | Account, a server, a webhook URL | Free | Create the webhook; keep the URL private |
+| ntfy (chosen instead of Discord) | Push notifications, no account | Free, 250 messages a day on the public server | Install the app and subscribe to the topic; keep the topic name private |
 | Somewhere to run | Your PC left on, or a small cloud server | Free, or a few dollars a month (not priced) | Choose one |
-| Historical prices | Only for the backtest | Not chosen yet | Nothing yet |
+| Alpaca | Paper trading account and price history (minute prices back to 2016) | Free | Paper API keys in `.env` |
 
 Software, all free and open source:
 
@@ -182,7 +182,7 @@ You proposed [Obscura](https://github.com/h4ckf0r0day/obscura). I read its READM
 
 Where it is needed:
 
-- **Only the Senate.** SEC, House, Polymarket and Discord all work with plain web requests.
+- **Only the Senate.** SEC, House, Polymarket and ntfy all work with plain web requests.
 - **Possibly not even there.** Two open-source Senate scrapers use plain requests; a third reports being blocked. Try plain requests first.
 
 How to use it safely:
@@ -193,16 +193,101 @@ How to use it safely:
 - **Stealth mode is a grey area.** Reading public records is fine. Disguising a script to get past bot protection may be against a site's terms. Use it only if plain access fails, and never to raise the request rate.
 - **No proxy needed at this volume, probably.** The reported blocking was from cloud server addresses. This is untested from a home connection.
 
-## 7. What I verified and what I did not
+## 7. Trading through Alpaca: fees and costs
+
+Checked on 2026-12-09 against Alpaca's published fee schedule and the paper account.
+
+### What Alpaca charges
+
+| Item | When | Amount |
+|---|---|---|
+| Commission on US shares | Purchases and sales | $0 for normal retail orders |
+| SEC fee | Sales only | $20.60 per $1 million sold |
+| FINRA trading activity fee | Sales only | Unresolved: the fee schedule dated 17 November 2026 shows $0 per share; a July 2026 write-up quotes $0.000195 per share |
+| Audit trail (CAT) fee | Purchases and sales | $0.000003 per share |
+
+- The day's fees are rounded up to the next cent.
+- On a $110 sale this comes to about 1 cent, or about 0.01%.
+- Funding a dollar account from pounds carries a conversion fee. I noted 1.5% each way earlier and have not rechecked it. It applies to real money only.
+- The trader never spends more than the cash in the account, so no margin interest arises.
+
+### The cost that matters: the gap between bid and ask
+
+A purchase pays the higher (ask) price and a sale receives the lower (bid) price. Gaps measured on 2026-12-09 for the three alerted stocks:
+
+| Stock | Gap, one exchange (real time) | Gap, whole market (15 minutes old) |
+|---|---|---|
+| BULL | 0.25% | 0.25% |
+| DGICA | 0.34% | 0.17% |
+| LKFN | 0.69% | 0.42% |
+
+- About half the gap is lost on each side, so roughly 0.1% to 0.35% per side for these stocks.
+- The rule replay assumes 0.2% per side. The report accepts `--cost-pct` to change it, including 0.
+- This is three stocks at one moment. The paper trader records bid and ask at every purchase, so the assumption can be replaced by measurements.
+- **Why it matters (my inference):** the published edge for insider purchases is 0.4% to 0.8% per month. A round trip at 0.2% per side costs 0.4%. A rule that sells within hours has to earn that back within hours.
+
+### Other findings from the paper account
+
+- **Paper fills are optimistic.** A paper order fills at the quoted price without moving it. Real orders in thinly traded stocks may not.
+- **Free quotes are patchy.** Real-time quotes on the free plan come from one exchange. For DGICA the gap read 28.72% and then 0.34% twenty seconds later. The trader waits and retries, so some alerts are missed.
+- **Some stocks barely trade.** Of the 16 purchase filings on day one, 3 (from two companies, CBKM and CWGL) had no trade at all between the filing and 14:46 Eastern: 109 minutes for CBKM and about 40 minutes for CWGL. None of the three was large enough to alert.
+- **Price history is available.** Minute prices go back to 2016, which allows stop rules to be tested on past filings.
+- **The day-trade limit is gone.** Alpaca removed the three-day-trades rule on 4 June 2026, so a stop may sell on the day of purchase.
+
+## 8. Strategy: separating real insider moves from noise
+
+Agreed on 2026-12-09. The aim is to follow insiders who are acting on what they know, and to ignore filings that only look like that.
+
+**Where it stands:** the live bot applies only the filter from the post: open-market purchase (code P), $250,000 or more, not a pre-planned (10b5-1) trade, not an amendment. Everything below is planned and not yet built. Live alerts stay as they are until the historical study reports.
+
+### Layer 1: exclude buyers who are not acting on inside knowledge
+
+- Buyers who are only 10% owners, such as funds and parent companies. One of the three alerts on day one (DGICA) was a 10% owner adding 0.1% to its stake.
+- Purchases made in the company's own share offering.
+- Stocks too thinly traded to buy.
+
+### Layer 2: score what remains, in place of a flat dollar threshold
+
+| Feature | Evidence | Data |
+|---|---|---|
+| Cluster: several insiders of one company buying within days | 3.80% against 1.95% above benchmark over 21 trading days (Kang, Kim, Wang; working paper, 1986 to 2016) | Stored filings |
+| Not a routine buyer (one who buys in the same month every year) | About 0.82% per month against about zero (Cohen, Malloy, Pomorski) | SEC history, to be downloaded |
+| Executive rather than director | Executives earn more than directors (Kang, Kim, Wang) | Already stored |
+| Purchase large relative to the buyer's existing stake | My hypothesis; no source checked | Already stored |
+| Short delay between trade and filing | My hypothesis; no source checked | Already stored |
+
+A flat threshold misses part of this. On day one a director doubled a stake with about $40,000 (WSBK), which did not alert.
+
+### Layer 3: test each feature on history before using it
+
+- **Data:** SEC insider filings since 2006 and Alpaca prices since 2016.
+- **Method:** measure the return after the filing date, above the market, for each feature separately.
+- **Split:** choose features and weights on the early years and judge them on the later years.
+- **Weights:** set from the results. The post's cut-off of 80 out of 100 has no stated basis.
+
+### Layer 4: choose the exit for each signal group
+
+Trailing stop, holding time and entry delay are parameters to be optimised per group, on the same early and late split.
+
+### Known issues
+
+- **The research figures overstate what a follower gets.** They are measured from the trade date. A follower can only buy after the filing, up to two business days later.
+- **The edge builds over weeks.** Selling as soon as the price drops may cut it short. The study decides this, not an assumption.
+- **Few signals.** About 3 alerts a day on day one. A stricter filter means fewer trades and slower learning, and a higher risk of fitting rules to chance.
+- **Cost.** See section 7: a round trip at 0.2% per side uses up 0.4%.
+
+## 9. What I verified and what I did not
 
 Verified today from the sources below:
 
 - EDGAR hours and the Form 4 two-business-day deadline.
 - The 45-day Congress deadline and range-only amounts.
-- The research figures in section 3.1.
+- The research figures in section 3.1, and the cluster and executive figures in section 8 (from the working paper itself).
 - The free SEC insider data sets (2006 to 2026 Q3).
 - The 13D and 13F deadlines.
 - That the Polymarket Data API is public, needs no key, and offers a leaderboard and trades per wallet (from its documentation).
+- Alpaca's $0 commission and pass-through fees (fee schedule), and the end of the day-trade rule (Alpaca and FINRA notices).
+- On the paper account: minute price history back to 2016, the bid-ask gaps in section 7, and two paper purchases with trailing stops.
 
 Checked from third-party write-ups and open-source code only, not by running anything:
 
@@ -215,10 +300,12 @@ Not verified:
 - The exact wording of the Senate terms page.
 - Whether Obscura renders the Senate site.
 - Form 4 volume per hour.
-- A suitable free source of historical prices.
+- Whether the FINRA trading activity fee is currently zero.
+- The 1.5% currency conversion fee.
+- Whether Alpaca's price history includes companies that have since been delisted.
 - Cloud server prices.
 
-## 8. Sources
+## 10. Sources
 
 - [SEC: EDGAR hours and filing dates](https://www.sec.gov/submit-filings/filer-support-resources/how-do-i-guides/determine-status-my-filing)
 - [17 CFR 240.16a-3: Form 4 deadline](https://www.ecfr.gov/current/title-17/section-240.16a-3)
@@ -236,4 +323,10 @@ Not verified:
 - [Polymarket Data API](https://docs.polymarket.com/api-reference/data-api/overview)
 - [17 CFR 240.13d-1: Schedule 13D deadline](https://www.ecfr.gov/current/title-17/section-240.13d-1)
 - [SEC: Form 13F FAQ](https://www.sec.gov/rules-regulations/staff-guidance/frequently-asked-questions-about-form-13f)
+- [Kang, Kim, Wang: Cluster Trading of Corporate Insiders (working paper, 2018)](https://apjfs.org/file/download/6531?view=1)
 - [Obscura repository](https://github.com/h4ckf0r0day/obscura)
+- [Alpaca: brokerage fee schedule](https://files.alpaca.markets/disclosures/library/BrokFeeSched.pdf)
+- [Alpaca: regulatory fees](https://docs.alpaca.markets/us/docs/regulatory-fees)
+- [Alpaca: the intraday margin rule](https://docs.alpaca.markets/us/docs/the-intraday-margin-rule)
+- [FINRA Regulatory Notice 26-10](https://www.finra.org/rules-guidance/notices/26-10)
+- [Alpaca: orders](https://docs.alpaca.markets/docs/orders-at-alpaca)
