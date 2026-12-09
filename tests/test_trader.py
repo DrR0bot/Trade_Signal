@@ -320,6 +320,21 @@ def test_a_missing_or_cancelled_stop_is_put_back(conn):
     assert [o["status"] for o in broker.of_type("trailing_stop")] == ["canceled", "new"]
 
 
+def test_close_on_or_before_asks_for_unadjusted_prices_up_to_the_day():
+    class Recorder(AlpacaClient):
+        def daily_bars(self, symbols, start, end, adjustment="all"):
+            self.asked = (symbols, start, end, adjustment)
+            return {"LKFN": [{"c": 55.0}, {"c": 56.13}]} if symbols == ["LKFN"] else {}
+
+    client = Recorder("PKTEST", "secret")
+    assert client.close_on_or_before("LKFN", date(2026, 12, 7), today=date(2026, 12, 9)) == 56.13
+    assert client.asked == (["LKFN"], date(2026, 11, 27), date(2026, 12, 7), "raw")
+    # A purchase made today is checked against the previous close: today's is not available yet.
+    client.close_on_or_before("LKFN", date(2026, 12, 9), today=date(2026, 12, 9))
+    assert client.asked[2] == date(2026, 12, 8)
+    assert client.close_on_or_before("NOPE", date(2026, 12, 7), today=date(2026, 12, 9)) is None
+
+
 # --- Alpaca client: orders -----------------------------------------------------------
 
 

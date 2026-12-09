@@ -16,7 +16,7 @@ import logging
 import sys
 import time
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime, timedelta, timezone
 from functools import partial
 from pathlib import Path
 from typing import Callable
@@ -26,20 +26,25 @@ import requests
 
 from trade_signal.alerts import alert_file, ntfy
 from trade_signal.alerts.message import format_alert
+from trade_signal.brokers.alpaca import AlpacaClient, AlpacaError
 from trade_signal.collectors.sec_form4 import FEED_PAGE_SIZE, FeedEntry, SecBlocked, SecClient
 from trade_signal.config import ALERTS_FILE, DB_PATH, LOG_DIR, load_settings
 from trade_signal.scoring.insider_filter import (
     ALERT,
     DEFAULT_MIN_USD,
+    PRICE_MISMATCH,
     PURCHASE_REASONS,
     evaluate,
+    price_matches_market,
 )
 from trade_signal.storage import db
 
 LOG = logging.getLogger("trade_signal.form4")
 EASTERN = ZoneInfo("America/New_York")
+RETRY_FOR = timedelta(hours=24)  # how long a filing that failed to download is tried again
 
 Deliver = Callable[[str, str], None]  # (alert text, filing URL)
+MarketPrice = Callable[[str, date], float | None]  # (ticker, day) -> closing price, if known
 
 
 def edgar_open(now: datetime) -> bool:
@@ -48,7 +53,29 @@ def edgar_open(now: datetime) -> bool:
     return eastern.weekday() < 5 and 6 <= eastern.hour < 22
 
 
-def _process(client, conn, entry: FeedEntry, min_usd: float, alerts_path: Path | None) -> str:
+def _price_is_wrong(form4, purchase, market_price: MarketPrice | None) -> bool:
+    """True if the reported price is far from the market price (preferred shares, typing errors).
+
+    A price that cannot be looked up is not treated as wrong.
+    """
+    if market_price is None or not form4.ticker:
+        return False
+    try:
+        market = market_price(form4.ticker.strip().upper(), date.fromisoformat(purchase.last_date))
+    except (AlpacaError, ValueError) as exc:
+        LOG.warning("Could not check the price of %s: %s", form4.ticker, exc)
+        return False
+    return bool(market) and not price_matches_market(purchase.avg_price, market)
+
+
+def _process(
+    client,
+    conn,
+    entry: FeedEntry,
+    min_usd: float,
+    alerts_path: Path | None,
+    market_price: MarketPrice | None = None,
+) -> str:
     """Handle one new filing and return its outcome."""
     base = dict(
         accession=entry.accession,
@@ -65,30 +92,35 @@ def _process(client, conn, entry: FeedEntry, min_usd: float, alerts_path: Path |
         raise
     except requests.RequestException as exc:
         LOG.warning("Fetch failed for %s, will retry next poll: %s", entry.accession, exc)
-        return "fetch_error"
+        # Stored, so the retry does not depend on the filing still being in the feed.
+        db.record(conn, status=db.FETCH_ERROR, **base)
+        return db.FETCH_ERROR
     except ValueError as exc:
         LOG.warning("Could not parse %s: %s", entry.accession, exc)
         db.record(conn, status="unparsed", **base)
         return "unparsed"
 
     decision = evaluate(form4, min_usd)
+    status = decision.reason
+    if status == ALERT and _price_is_wrong(form4, decision.purchase, market_price):
+        status = PRICE_MISMATCH
     alert_text = None
-    if decision.reason == ALERT:
+    if status == ALERT:
         alert_text = format_alert(form4, decision.purchase, entry.index_url, entry.accepted_at)
     db.record(
         conn,
-        status=decision.reason,
+        status=status,
         issuer_name=form4.issuer_name,
         ticker=form4.ticker,
         purchase_value=decision.purchase.value if decision.purchase else None,
         alert_text=alert_text,
         # Keep the full filing for every purchase, alerted or not, as research data.
-        ownership_xml=form4.source_xml if decision.reason in PURCHASE_REASONS else None,
+        ownership_xml=form4.source_xml if status in PURCHASE_REASONS else None,
         **base,
     )
     if alert_text and alerts_path:
         alert_file.append(alerts_path, alert_text)
-    return decision.reason
+    return status
 
 
 def poll_once(
@@ -99,8 +131,11 @@ def poll_once(
     min_usd: float = DEFAULT_MIN_USD,
     max_pages: int = 5,
     alerts_path: Path | None = None,
+    market_price: MarketPrice | None = None,
+    now: datetime | None = None,
 ) -> Counter:
-    """Read the feed until it reaches filings from an earlier poll, then deliver alerts."""
+    """Read the feed until it reaches filings from an earlier poll, retry filings whose
+    download failed in the last 24 hours, then deliver alerts."""
     stats: Counter = Counter()
     handled: set[str] = set()
     pages = max_pages if db.count(conn) else 1  # first run: latest page only
@@ -113,9 +148,15 @@ def poll_once(
             if entry.accession in known or entry.accession in handled:
                 continue
             handled.add(entry.accession)
-            stats[_process(client, conn, entry, min_usd, alerts_path)] += 1
+            stats[_process(client, conn, entry, min_usd, alerts_path, market_price)] += 1
         if known - handled:  # reached filings stored by an earlier poll
             break
+
+    since = (now or datetime.now(timezone.utc)) - RETRY_FOR
+    for failed in db.failed_fetches(conn, since.isoformat(timespec="seconds")):
+        retry = FeedEntry(*failed)
+        if retry.accession not in handled:  # those failed a moment ago, in this poll
+            stats[_process(client, conn, retry, min_usd, alerts_path, market_price)] += 1
 
     for accession, text, url in db.pending_alerts(conn):
         try:
@@ -129,9 +170,11 @@ def poll_once(
     return stats
 
 
-def _run_cycle(client, conn, deliver: Deliver, min_usd: float) -> None:
+def _run_cycle(client, conn, deliver: Deliver, min_usd: float, market_price: MarketPrice | None) -> None:
     try:
-        stats = poll_once(client, conn, deliver, min_usd=min_usd, alerts_path=ALERTS_FILE)
+        stats = poll_once(
+            client, conn, deliver, min_usd=min_usd, alerts_path=ALERTS_FILE, market_price=market_price
+        )
     except SecBlocked as exc:
         LOG.error("%s. Check SEC_USER_AGENT and the request rate.", exc)
         return
@@ -204,16 +247,21 @@ def main(argv: list[str] | None = None) -> int:
     conn = db.connect(DB_PATH)
     client = SecClient(settings.sec_user_agent)
     deliver = _print_alert if args.dry_run else push
+    try:  # Alpaca is optional for alerts: without keys, reported prices are not checked
+        market_price = AlpacaClient(settings.alpaca_api_key, settings.alpaca_secret_key).close_on_or_before
+    except AlpacaError:
+        market_price = None
+        LOG.warning("No Alpaca keys: reported prices will not be checked against the market.")
 
     if args.once:
-        _run_cycle(client, conn, deliver, args.min_usd)
+        _run_cycle(client, conn, deliver, args.min_usd, market_price)
         return 0
 
     LOG.info("Polling every %s seconds during EDGAR hours. Press Ctrl+C to stop.", args.interval)
     try:
         while True:
             if edgar_open(datetime.now(EASTERN)):
-                _run_cycle(client, conn, deliver, args.min_usd)
+                _run_cycle(client, conn, deliver, args.min_usd, market_price)
             time.sleep(args.interval)
     except KeyboardInterrupt:
         LOG.info("Stopped.")

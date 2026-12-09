@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from trade_signal.collectors.sec_form4 import Form4
@@ -15,9 +16,27 @@ NO_PURCHASE = "no_purchase"
 NO_PRICE = "no_price"
 PLAN_10B5_1 = "plan_10b5_1"
 BELOW_THRESHOLD = "below_threshold"
+OFFERING = "offering"
+PRICE_MISMATCH = "price_mismatch"  # set by the poller, which can look up market prices
 
 # Outcomes where the filing reports an open-market purchase, alerted or not.
-PURCHASE_REASONS = frozenset({ALERT, NO_PRICE, PLAN_10B5_1, BELOW_THRESHOLD})
+PURCHASE_REASONS = frozenset(
+    {ALERT, NO_PRICE, PLAN_10B5_1, BELOW_THRESHOLD, OFFERING, PRICE_MISMATCH}
+)
+
+# Words in a footnote that mark shares bought from the company rather than on the market.
+# In the 2016 to 2026 history such purchases lost money against small companies.
+OFFERING_WORDS = r"offering|private placement|underwrit|subscription agreement"
+PRICE_TOLERANCE = 0.3  # a reported price must be within 30% of the market price
+
+
+def mentions_offering(form4: Form4) -> bool:
+    return any(re.search(OFFERING_WORDS, note, re.IGNORECASE) for note in form4.footnotes)
+
+
+def price_matches_market(reported: float, market: float) -> bool:
+    """False for preferred shares, typing errors and private deals reported as purchases."""
+    return 1 - PRICE_TOLERANCE < reported / market < 1 + PRICE_TOLERANCE
 
 
 @dataclass(frozen=True)
@@ -72,4 +91,6 @@ def evaluate(form4: Form4, min_usd: float = DEFAULT_MIN_USD) -> Decision:
         return Decision(PLAN_10B5_1)
     if purchase.value < min_usd:
         return Decision(BELOW_THRESHOLD, purchase)
+    if mentions_offering(form4):
+        return Decision(OFFERING, purchase)
     return Decision(ALERT, purchase)

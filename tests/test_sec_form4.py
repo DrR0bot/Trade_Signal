@@ -84,3 +84,15 @@ def test_parse_rejects_bad_xml():
         parse_form4("<ownershipDocument><issuer>")
     with pytest.raises(ValueError):
         parse_form4("<somethingElse/>")
+
+
+def test_transaction_date_with_a_time_zone_is_read_as_a_date():
+    from pathlib import Path
+
+    from trade_signal.research.features import signal_from
+
+    xml = (Path(__file__).parent / "fixtures" / "form4_purchase.xml").read_text(encoding="utf-8")
+    form4 = parse_form4(xml.replace("<value>2026-10-02</value>", "<value>2026-10-02-05:00</value>"))
+    assert sorted({t.date for t in form4.transactions}) == ["2026-10-01", "2026-10-02"]
+    signal = signal_from(form4, "a-1", "2026-10-05T16:45:10-04:00", "alert")
+    assert signal is not None and signal.filing_delay_days == 3

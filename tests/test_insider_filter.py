@@ -60,3 +60,18 @@ def test_alert_is_five_lines_with_size_price_and_link():
         "Price: $19.98 average, traded 2026-10-01 to 2026-10-02",
         f"Filing: {url} (accepted 2026-10-05 16:45 ET)",
     ]
+
+
+def test_purchase_from_the_company_in_an_offering_does_not_alert():
+    footnotes = (
+        "<footnotes><footnote id=\"F1\">Shares acquired in the Issuer's underwritten "
+        "public <b>Offering</b> at the public price.</footnote></footnotes></ownershipDocument>"
+    )
+    form4 = parse_form4(PURCHASE_XML.replace("</ownershipDocument>", footnotes))
+    assert len(form4.footnotes) == 1 and "public Offering at" in form4.footnotes[0]
+    decision = evaluate(form4)
+    assert decision.reason == "offering" and decision.purchase.shares == 19494
+    assert evaluate(form4, min_usd=400_000).reason == "below_threshold"  # size is judged first
+
+    harmless = footnotes.replace("underwritten public <b>Offering</b>", "open market")
+    assert evaluate(parse_form4(PURCHASE_XML.replace("</ownershipDocument>", harmless))).reason == "alert"

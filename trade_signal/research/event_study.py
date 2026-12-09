@@ -24,13 +24,13 @@ import pandas as pd
 
 from trade_signal.research.daily_prices import BARS_DIR, clean_symbol
 from trade_signal.research.history import HISTORY_DB
+from trade_signal.scoring.insider_filter import PRICE_TOLERANCE
 
 HORIZONS = (1, 5, 20, 60)
 BENCHMARK = "IWM"
 LATE_FROM = "2022-01-01"
 CLUSTER_DAYS = 30
 MIN_PRICE = 2.0  # cheaper stocks are left out: their bid-ask gaps are too wide to trade
-PRICE_TOLERANCE = 0.3  # reported price must be within 30% of that day's market close
 ROLE_ORDER = ["officer", "director", "ten_percent_only", "other"]
 
 
@@ -138,6 +138,19 @@ def forward_returns(events: pd.DataFrame, prices: dict[str, pd.DataFrame]) -> pd
 # --- Events --------------------------------------------------------------------------
 
 
+def reported_price_matches(filings: pd.DataFrame, raw_close: pd.DataFrame) -> np.ndarray:
+    """True where the reported price is within 30% of the market close on the trade day.
+
+    This removes preferred shares, typing errors, private deals, and tickers later
+    reused by another company. Filings need columns symbol, last_trade_date, avg_price.
+    """
+    row = raw_close.index.get_indexer(filings["last_trade_date"])
+    col = raw_close.columns.get_indexer(filings["symbol"])
+    market = np.where(row >= 0, raw_close.to_numpy()[np.maximum(row, 0), col], np.nan)
+    ratio = filings["avg_price"].to_numpy() / market
+    return (ratio > 1 - PRICE_TOLERANCE) & (ratio < 1 + PRICE_TOLERANCE)
+
+
 def build_events(filings: pd.DataFrame, owner_months: pd.DataFrame, prices: dict[str, pd.DataFrame]):
     """Clean the filings, add features, and merge them into one event per stock and day.
 
@@ -148,14 +161,7 @@ def build_events(filings: pd.DataFrame, owner_months: pd.DataFrame, prices: dict
     filings = filings[filings["symbol"].isin(prices["close"].columns)].copy()
     steps.append(("with a ticker that has prices", len(filings)))
 
-    # The reported price must match the market that day. This removes preferred shares,
-    # typing errors, private deals, and tickers later reused by another company.
-    raw = prices["raw_close"]
-    row = raw.index.get_indexer(filings["last_trade_date"])
-    col = raw.columns.get_indexer(filings["symbol"])
-    market = np.where(row >= 0, raw.to_numpy()[np.maximum(row, 0), col], np.nan)
-    ratio = filings["avg_price"].to_numpy() / market
-    filings = filings[(ratio > 1 - PRICE_TOLERANCE) & (ratio < 1 + PRICE_TOLERANCE)].copy()
+    filings = filings[reported_price_matches(filings, prices["raw_close"])].copy()
     steps.append(("reported price within 30% of the market close", len(filings)))
 
     history = owner_history(owner_months)

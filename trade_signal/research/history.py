@@ -21,9 +21,9 @@ import pandas as pd
 
 from trade_signal.config import ROOT
 from trade_signal.research.sec_history import RAW_DIR
+from trade_signal.scoring.insider_filter import OFFERING_WORDS
 
 HISTORY_DB = ROOT / "data" / "db" / "history.sqlite"
-OFFERING_WORDS = r"offering|private placement|underwrit|subscription agreement"
 
 
 def _read(archive: zipfile.ZipFile, name: str, columns: list[str]) -> pd.DataFrame:

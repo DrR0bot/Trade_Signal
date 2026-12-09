@@ -59,6 +59,7 @@ class Form4:
     owners: tuple[Owner, ...]
     aff10b5one: bool
     transactions: tuple[Transaction, ...]
+    footnotes: tuple[str, ...] = ()
     # The filing as filed, kept so any signal feature can be derived later.
     source_xml: str = field(default="", repr=False, compare=False)
 
@@ -143,7 +144,8 @@ def parse_form4(xml_text: str) -> Form4:
     transactions = tuple(
         Transaction(
             security_title=_text(t, "securityTitle/value"),
-            date=_text(t, "transactionDate/value"),
+            # Some filings add a time zone to the date ("2026-12-08-05:00"); keep the date.
+            date=_text(t, "transactionDate/value")[:10],
             code=_text(t, "transactionCoding/transactionCode"),
             shares=_number(_text(t, "transactionAmounts/transactionShares/value")),
             price=_number(_text(t, "transactionAmounts/transactionPricePerShare/value")),
@@ -162,6 +164,7 @@ def parse_form4(xml_text: str) -> Form4:
         owners=owners,
         aff10b5one=_flag(_text(root, "aff10b5One")),
         transactions=transactions,
+        footnotes=tuple("".join(f.itertext()).strip() for f in root.findall("footnotes/footnote")),
         source_xml=xml_text,
     )
 

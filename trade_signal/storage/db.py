@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS filings (
 )
 """
 
+FETCH_ERROR = "fetch_error"  # the filing could not be downloaded yet; it is tried again
+
 # Columns added after the first version: name -> type. Older databases get them on connect.
 _ADDED_COLUMNS = {"ownership_xml": "TEXT"}
 
@@ -73,10 +75,16 @@ def record(
     alert_text: str | None = None,
     ownership_xml: str | None = None,
 ) -> None:
+    """Store a filing once. Only a filing stored as a failed download is replaced by a later reading."""
     conn.execute(
-        "INSERT OR IGNORE INTO filings (accession, form, accepted_at, index_url, issuer_name,"
+        "INSERT INTO filings (accession, form, accepted_at, index_url, issuer_name,"
         " ticker, status, purchase_value, alert_text, first_seen_at, ownership_xml)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT(accession) DO UPDATE SET issuer_name = excluded.issuer_name,"
+        " ticker = excluded.ticker, status = excluded.status,"
+        " purchase_value = excluded.purchase_value, alert_text = excluded.alert_text,"
+        " ownership_xml = excluded.ownership_xml"
+        f" WHERE filings.status = '{FETCH_ERROR}'",
         (
             accession,
             form,
@@ -92,6 +100,17 @@ def record(
         ),
     )
     conn.commit()
+
+
+def failed_fetches(conn: sqlite3.Connection, since: str) -> list[tuple[str, str, str, str]]:
+    """Filings first seen at or after `since` whose download failed, oldest first:
+    (accession, form, accepted_at, index_url)."""
+    rows = conn.execute(
+        "SELECT accession, form, accepted_at, index_url FROM filings"
+        " WHERE status = ? AND first_seen_at >= ? ORDER BY accepted_at, accession",
+        (FETCH_ERROR, since),
+    )
+    return [tuple(row) for row in rows]
 
 
 def pending_alerts(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:

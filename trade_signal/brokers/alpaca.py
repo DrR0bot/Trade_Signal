@@ -174,6 +174,17 @@ class AlpacaClient:
                 return result
             params = {**params, "page_token": token}
 
+    def close_on_or_before(self, symbol: str, day: date, today: date | None = None) -> float | None:
+        """The stock's closing price on `day`, or on the last trading day before it.
+
+        Prices are as quoted at the time. None if Alpaca has no prices for the symbol.
+        """
+        # Alpaca includes the end day itself, and refuses today's prices on the free plan.
+        yesterday = (today or datetime.now(EASTERN).date()) - timedelta(days=1)
+        end = min(day, yesterday)
+        bars = self.daily_bars([symbol], end - timedelta(days=10), end, "raw").get(symbol)
+        return bars[-1]["c"] if bars else None
+
     def bars(
         self,
         symbol: str,
@@ -181,8 +192,11 @@ class AlpacaClient:
         end: datetime,
         timeframe: str = "1Min",
         now: datetime | None = None,
+        adjustment: str = "split",
     ) -> list[Bar]:
-        """Full-market bars from start to end, split-adjusted, oldest first.
+        """Full-market bars from start to end, oldest first, extended hours included.
+
+        adjustment 'split' corrects past prices for splits; 'all' for dividends too.
 
         The end is pulled back to 16 minutes ago, the newest data the free plan serves.
         """
@@ -194,7 +208,7 @@ class AlpacaClient:
             "start": _utc(start),
             "end": _utc(end),
             "feed": "sip",
-            "adjustment": "split",
+            "adjustment": adjustment,
             "limit": 10000,
         }
         bars: list[Bar] = []

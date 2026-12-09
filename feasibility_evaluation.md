@@ -230,7 +230,7 @@ A purchase pays the higher (ask) price and a sale receives the lower (bid) price
 
 - **Paper fills are optimistic.** A paper order fills at the quoted price without moving it. Real orders in thinly traded stocks may not.
 - **Free quotes are patchy.** Real-time quotes on the free plan come from one exchange. For DGICA the gap read 28.72% and then 0.34% twenty seconds later. The trader waits and retries, so some alerts are missed.
-- **Some stocks barely trade.** Of the 16 purchase filings on day one, 3 (from two companies, CBKM and CWGL) had no trade at all between the filing and 14:46 Eastern: 109 minutes for CBKM and about 40 minutes for CWGL. None of the three was large enough to alert.
+- **Some stocks cannot be traded at Alpaca.** Of the 17 purchase filings on day one, 3 (from two companies, CBKM and CWGL) were for stocks traded off-exchange, which Alpaca lists as not tradable and has no prices for. None of the three was large enough to alert.
 - **Price history is available.** Minute prices go back to 2016, which allows stop rules to be tested on past filings.
 - **The day-trade limit is gone.** Alpaca removed the three-day-trades rule on 4 June 2026, so a stop may sell on the day of purchase.
 
@@ -238,7 +238,7 @@ A purchase pays the higher (ask) price and a sale receives the lower (bid) price
 
 Agreed on 2026-12-09. The aim is to follow insiders who are acting on what they know, and to ignore filings that only look like that.
 
-**Where it stands:** the live bot applies only the filter from the post: open-market purchase (code P), $250,000 or more, not a pre-planned (10b5-1) trade, not an amendment. Everything below is planned and not yet built. Live alerts stay as they are until the historical study reports.
+**Where it stands:** the live bot applies the filter from the post: open-market purchase (code P), $250,000 or more, not a pre-planned (10b5-1) trade, not an amendment. Since the first historical study (section 9) it also drops purchases whose footnotes mention an offering, and purchases whose reported price is more than 30% away from the market price. The scoring in layer 2 is not built: the study did not support it.
 
 ### Layer 1: exclude buyers who are not acting on inside knowledge
 
@@ -276,7 +276,121 @@ Trailing stop, holding time and entry delay are parameters to be optimised per g
 - **Few signals.** About 3 alerts a day on day one. A stricter filter means fewer trades and slower learning, and a higher risk of fitting rules to chance.
 - **Cost.** See section 7: a round trip at 0.2% per side uses up 0.4%.
 
-## 9. What I verified and what I did not
+## 9. Historical study: method and first results
+
+Run on 2026-12-09. Decision taken after it: pause the research, fix the live filter, and let the paper trader collect results.
+
+### What the study is for
+
+Everyone in the data is an insider in the legal sense (officer, director or owner of 10% or more) reporting a legal trade. The study does not look for illegal trading. It asks which reported purchases were followed by a rise in the share price, that is, which insiders appear to have bought on better knowledge.
+
+### Data
+
+- **Filings:** the SEC's quarterly insider data sets, 2012 Q1 to 2026 Q3. From 2016 these hold 1,945,386 Form 4 filings, of which 166,210 report an open-market purchase.
+- **Prices:** Alpaca daily prices from 2016 for 8,221 tickers. Companies that have since left the market are included (checked for Twitter and Silicon Valley Bank).
+- **Base rates per filing day, 2016 to 2026:** 725 Form 4 filings, 61 with a purchase, 12 with a purchase of $250,000 or more (1.7% of all Form 4s). The post's 19 out of 1,027 is in line with this.
+
+### Method
+
+1. Keep purchase filings whose ticker has prices: 147,129.
+2. Keep those whose reported price is within 30% of the market close on the trade day: 133,240. This removes preferred shares, typing errors, private deals and tickers later reused by another company.
+3. Merge filings into one event per stock and filing day: 99,539.
+4. Keep events where the stock opened at $2 or more the next day: 92,341.
+5. Buy at the open of the first trading day after the filing day. The data sets give the day of a filing, not the time, so a same-day purchase cannot be tested.
+6. Sell at the close 1, 5, 20 and 60 trading days later, counting the purchase day as day 1.
+7. Result: the stock's return minus the return of small US companies (the IWM fund) over the same days, before costs. Averages cap each return at the 1st and 99th percentile.
+8. Two periods: early (2016 to 2021) and late (2022 onwards).
+
+I recomputed two events by hand from the price tables and they matched.
+
+### Results (return above small companies, %)
+
+| Group | Period | Events | 1 day | 20 days | 60 days |
+|---|---|---|---|---|---|
+| All purchases | Early | 53,504 | +0.22 | +0.26 | -0.30 |
+| All purchases | Late | 38,837 | +0.21 | -0.33 | -1.61 |
+| Post's filter ($250K or more, not pre-planned) | Early | 13,193 | +0.42 | +0.84 | +0.58 |
+| Post's filter | Late | 10,025 | +0.19 | -0.38 | -1.57 |
+| Three or more buyers in 30 days | Early | 16,689 | +0.23 | +0.33 | +0.02 |
+| Three or more buyers in 30 days | Late | 10,602 | +0.17 | -0.55 | -1.98 |
+| Buyer is only a 10% owner | Early | 7,834 | +0.33 | +0.90 | +0.48 |
+| Buyer is only a 10% owner | Late | 6,850 | +0.13 | -0.81 | -2.80 |
+| Footnote mentions an offering | Early | 1,066 | +0.28 | -0.37 | -0.51 |
+| Footnote mentions an offering | Late | 649 | -0.29 | -2.55 | -8.39 |
+
+- **The post's filter worked in the early period and failed in the late one.**
+- **No scoring feature held in both periods.** Clusters, role, routine against opportunistic buyers, size and stake increase all changed sign or showed no useful difference.
+- **Offerings were bad in both periods.** This is the one consistent finding, on about 1,700 events.
+- **The first day was positive in every year** (+0.11% to +0.41%). It is the only robust gain, and it is smaller than a round trip at 0.2% per side.
+
+### What it means
+
+- Buying the morning after a filing and holding for days or weeks has not paid since 2022.
+- Buying within minutes of the filing, which is what the live bot does, is untested. It needs the exact time of each past filing and minute prices.
+
+### Weaknesses
+
+- **Before costs.** Subtract about 0.4% for a round trip.
+- **Bankruptcies flatter the results.** A stock that stopped trading is valued at its last price.
+- **No untouched check period.** Both periods were seen at once, without a pass rule written first. The late period is no longer a clean test for anything tuned from here on.
+- **Dropped filings not inspected.** Step 2 removed about 14,000 filings; I have not looked at what they were.
+- **One benchmark.** Against large companies (SPY) the 20-day figures are +0.03% early and -0.62% late.
+
+### Other differentiators found in published work (not tested here)
+
+| Differentiator | Source | Testable with the data we have |
+|---|---|---|
+| Insiders whose earlier purchases were profitable | Cline, Gokkaya, Liu (2017) | Yes |
+| Purchase after a fall in the share price, or near the 52-week low | Lasfer, Ye; a UK study of 2000 to 2010 | Yes |
+| Chief executive rather than finance chief | Study of 88,868 trades, 2004 to 2012: 0.78% against 0.33% short term | Yes, from the officer title |
+| First purchase after a silence of a year or more | InsiderTape, a commercial site; its own table shows under half beat the Russell 2000 | Yes |
+| Small companies, few analysts, heavy research spending | Aboody, Lev (2000); Heckmann, Jacobs, Schwarz | No: needs company data |
+| Independent directors on the audit committee | Ravina, Sapienza (2009) | No: needs committee data |
+
+Two findings bear on timing:
+
+- **Most of the price reaction comes at the moment of publication.** Rogers, Skinner and Zechman (2017) found that for insider purchases most of the reaction occurred when the filing was posted, and that some paying subscribers received filings seconds before the public. A 5-minute poll buys after that first move. I have not checked whether early delivery to subscribers still happens.
+- **A combination of signals worked best over short holding periods.** Heckmann, Jacobs and Schwarz find this for purchases, which agrees with the first-day result above.
+
+Given the result above, each of these would need to hold in both periods before being used.
+
+## 10. Within-minutes study: pass rule
+
+Agreed on 9 December 2026, before any within-minutes result was computed. The rule is not to be changed once results are seen.
+
+### The question
+
+Does buying within minutes of a filing, as the live bot does, pay after costs?
+
+### The test
+
+- **Filings:** since 2016, passing the live filter on their own: $250,000 or more, not pre-planned, no offering mention, reported price within 30% of the market, stock at $2 or more.
+- **Time of filing:** accepted by the SEC on a trading day between 09:30 and 15:30 Eastern. The earliest such filing per stock per day.
+- **Buy:** at the open of the first minute that starts 5 or more minutes after acceptance. The bot polls every 5 minutes.
+- **Sell:** at the close of session 5; the purchase day is session 1. This is the paper trader's time limit.
+- **Measure:** the stock's return minus the return of small companies (IWM) over the same minutes, minus 0.4% for the round trip. Means cap each return at the 1st and 99th percentile.
+
+### Pass or fail
+
+- **Pass:** the 2022 to 2026 mean is above zero with a t-statistic of 2 or more, taken from monthly means, and the 2016 to 2021 mean is also above zero.
+- **Fail:** anything else.
+
+### Reported but not part of the rule
+
+These are exploratory. They cannot turn a fail into a pass.
+
+- Selling at the close of the purchase day.
+- Buying 1 minute after acceptance.
+- Trailing stops of 3%, 5% and 8% against holding.
+- Filings accepted outside market hours.
+
+### Known limits before the results
+
+- **The late period is not untouched.** The daily study in section 9 already showed 2022 to 2026 for next-morning purchases.
+- **Few filings qualify.** Of the first 16,453 filing times fetched (2016 to May 2021), 18.2% fall between 09:30 and 15:30 Eastern and 73.3% come at 16:00 or later.
+- **Prices are trades, not quotes.** Minute prices show what traded, not the ask the bot would have paid. The 0.4% stands in for that gap and is an assumption.
+
+## 11. What I verified and what I did not
 
 Verified today from the sources below:
 
@@ -302,10 +416,11 @@ Not verified:
 - Form 4 volume per hour.
 - Whether the FINRA trading activity fee is currently zero.
 - The 1.5% currency conversion fee.
-- Whether Alpaca's price history includes companies that have since been delisted.
+- Whether Alpaca's price history includes every delisted company (two that I checked are there).
+- The differentiators in section 9: taken from abstracts and search summaries, not from reading each paper in full.
 - Cloud server prices.
 
-## 10. Sources
+## 12. Sources
 
 - [SEC: EDGAR hours and filing dates](https://www.sec.gov/submit-filings/filer-support-resources/how-do-i-guides/determine-status-my-filing)
 - [17 CFR 240.16a-3: Form 4 deadline](https://www.ecfr.gov/current/title-17/section-240.16a-3)
@@ -324,6 +439,15 @@ Not verified:
 - [17 CFR 240.13d-1: Schedule 13D deadline](https://www.ecfr.gov/current/title-17/section-240.13d-1)
 - [SEC: Form 13F FAQ](https://www.sec.gov/rules-regulations/staff-guidance/frequently-asked-questions-about-form-13f)
 - [Kang, Kim, Wang: Cluster Trading of Corporate Insiders (working paper, 2018)](https://apjfs.org/file/download/6531?view=1)
+- [Cline, Gokkaya, Liu: The Persistence of Opportunistic Insider Trading](https://onlinelibrary.wiley.com/doi/10.1111/fima.12177)
+- [Lasfer, Ye: insiders at the 52-week high and low](https://livrepository.liverpool.ac.uk/3176528/11/17852985.pdf)
+- [Are CEOs more Informative than CFOs? (conference paper, 2015)](https://efmaefm.org/0EFMAMEETINGS/EFMA%20ANNUAL%20MEETINGS/2015-Amsterdam/papers/EFMA2015_0367_fullpaper.pdf)
+- [Informative content of insider purchases: evidence from the financial crisis (UK)](https://doi.org/10.1108/rbf-01-2014-0008)
+- [InsiderTape: first insider buy study](https://www.insidertape.com/first-insider-buy-study)
+- [Aboody, Lev: Information Asymmetry, R&D, and Insider Gains](https://onlinelibrary.wiley.com/doi/10.1111/0022-1082.00305)
+- [Ravina, Sapienza: What Do Independent Directors Know?](https://doi.org/10.1093/rfs/hhp027)
+- [Heckmann, Jacobs, Schwarz: synthesizing insider trade signals](https://jfqa.org/wp-content/uploads/2026/08/26810_Synthesizing_insider_trade_signals.pdf)
+- [Rogers, Skinner, Zechman: Run EDGAR Run](https://onlinelibrary.wiley.com/doi/10.1111/1475-679X.12167)
 - [Obscura repository](https://github.com/h4ckf0r0day/obscura)
 - [Alpaca: brokerage fee schedule](https://files.alpaca.markets/disclosures/library/BrokFeeSched.pdf)
 - [Alpaca: regulatory fees](https://docs.alpaca.markets/us/docs/regulatory-fees)

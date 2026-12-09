@@ -1,6 +1,6 @@
 """Polling, deduplication, alert delivery and EDGAR hours, with a fake EDGAR client."""
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -8,6 +8,7 @@ import pytest
 import requests
 
 from trade_signal.alerts import ntfy
+from trade_signal.brokers.alpaca import AlpacaError
 from trade_signal.collectors.sec_form4 import FeedEntry, SecBlocked, parse_form4
 from trade_signal.run_form4 import edgar_open, poll_once
 from trade_signal.storage import db
@@ -166,6 +167,57 @@ def test_fetch_error_is_retried_but_parse_error_is_not(conn):
     assert client.fetched.count(broken.accession) == 1
 
 
+def test_failed_download_is_retried_after_the_filing_has_left_the_feed(conn, tmp_path):
+    old, lost, new = entry(1), entry(2), entry(3)
+    filings = {
+        old.accession: SALE,
+        lost.accession: requests.ConnectionError("gateway time-out"),
+        new.accession: SALE,
+    }
+    poll_once(FakeClient([[old]], filings), conn, ignore)
+    client = FakeClient([[lost, old]], filings)
+    assert poll_once(client, conn, ignore) == {"fetch_error": 1}
+    assert client.fetched == [lost.accession]  # not tried twice in the same poll
+
+    # The feed has moved on and no longer lists the failed filing. It was a purchase.
+    filings[lost.accession] = PURCHASE
+    outbox = Outbox()
+    alerts_path = tmp_path / "alerts.txt"
+    client = FakeClient([[new, old]], filings)
+    assert poll_once(client, conn, outbox, alerts_path=alerts_path) == {
+        "no_purchase": 1, "alert": 1, "alert_sent": 1,
+    }
+    assert outbox.sent[0][1] == lost.index_url
+    status, xml = conn.execute(
+        "SELECT status, ownership_xml FROM filings WHERE accession = ?", (lost.accession,)
+    ).fetchone()
+    assert status == "alert" and parse_form4(xml).ticker == "MXF"
+
+    assert poll_once(client, conn, outbox) == {}  # read once, alerted once
+    assert len(outbox.sent) == 1
+
+
+def test_failed_download_is_given_up_after_a_day(conn):
+    old, lost = entry(1), entry(2)
+    filings = {old.accession: SALE, lost.accession: requests.ConnectionError("gateway time-out")}
+    poll_once(FakeClient([[old]], filings), conn, ignore)
+    poll_once(FakeClient([[lost, old]], filings), conn, ignore)
+
+    client = FakeClient([[old]], filings)
+    soon = datetime.now(timezone.utc) + timedelta(hours=23)
+    assert poll_once(client, conn, ignore, now=soon) == {"fetch_error": 1}
+    later = datetime.now(timezone.utc) + timedelta(hours=25)
+    assert poll_once(client, conn, ignore, now=later) == {}
+    assert client.fetched == [lost.accession]
+
+
+def test_a_stored_filing_is_never_overwritten_unless_its_download_had_failed(conn):
+    base = dict(accession="a-1", form="4", accepted_at="", index_url="")
+    db.record(conn, status="alert", alert_text="first", **base)
+    db.record(conn, status="no_purchase", **base)
+    assert conn.execute("SELECT status, alert_text FROM filings").fetchall() == [("alert", "first")]
+
+
 def test_reads_older_pages_until_it_reaches_known_filings(conn):
     old, straddler, mid, new = entry(1), entry(2), entry(3), entry(4)
     filings = {e.accession: SALE for e in (old, straddler, mid, new)}
@@ -257,3 +309,36 @@ def test_edgar_hours(when, expected):
 def test_edgar_hours_convert_from_other_time_zones():
     utc_noon = datetime.fromisoformat("2026-12-09T12:00+00:00")  # 07:00 Eastern
     assert edgar_open(utc_noon) is True
+
+
+def test_reported_price_is_checked_against_the_market(conn):
+    """The fixture reports purchases at about $19.98 with the last one on 2 October 2026."""
+    asked = []
+
+    def market_price_of(price):
+        def lookup(ticker, day):
+            asked.append((ticker, day.isoformat()))
+            if isinstance(price, Exception):
+                raise price
+            return price
+
+        return lookup
+
+    cases = [  # (market price, outcome)
+        (20.50, "alert"),
+        (1_000.0, "price_mismatch"),  # for example preferred shares reported under the same ticker
+        (2.0, "price_mismatch"),
+        (None, "alert"),  # no market price known: not treated as wrong
+        (AlpacaError("Alpaca returned HTTP 400", status=400), "alert"),  # the check itself failed
+    ]
+    for number, (price, outcome) in enumerate(cases, start=1):
+        filing = entry(number)
+        client = FakeClient([[filing]], {filing.accession: PURCHASE})
+        outbox = Outbox()
+        stats = poll_once(client, conn, outbox, max_pages=1, market_price=market_price_of(price))
+        assert stats[outcome] == 1, (price, stats)
+        assert len(outbox.sent) == (1 if outcome == "alert" else 0)
+
+    assert asked[0] == ("MXF", "2026-10-02")
+    kept = conn.execute("SELECT COUNT(*) FROM filings WHERE status = 'price_mismatch' AND ownership_xml IS NOT NULL")
+    assert kept.fetchone()[0] == 2  # still stored as research data
