@@ -97,9 +97,16 @@ account to check that real orders behave like the replay.
 
 ## 4. House members
 
-- [ ] Collector: yearly index, new periodic transaction reports
-- [ ] PDF parser for report tables; skip and count scanned reports
-- [ ] Alerts for House trades
+Built on 2026-12-10 and run once against the live site into a throwaway database. Alerts only; nothing here trades.
+
+- [x] Collector: yearly index, new periodic transaction reports (`trade_signal/collectors/house_ptr.py`); the index is re-read only when it has changed
+- [x] PDF parser for report tables; scanned reports are counted, not read. On all 509 reports of 2026: 442 read, 4,130 trades, matching an independent count of rows in every report; 67 scanned (13%)
+- [x] Alerts for House trades (`python -m trade_signal.run_house`, hourly): purchases of a stock or its options whose range starts at $15,001 or more, in reports filed in the last 7 days. In 2026 that is 59 reports, about one a week
+- [x] Trades of every report read are stored for research (tables `house_reports`, `house_trades`)
+- [ ] **You:** run `python -m trade_signal.run_house --once --dry-run` once (about a minute, stores the year so far), then leave `python -m trade_signal.run_house` running
+- [x] Decided 2026-12-10: alerts start at the $15,001 range; scanned reports are counted and send nothing
+- [ ] Known limits: the index seems to change about once a day, so a report can be a day old when seen; the median purchase is filed 27 days after the trade; amounts are ranges
+- [ ] Not tested: whether House purchases are followed by a rise. The stored trades allow it once prices are joined
 
 ## 5. Prediction-market wallets
 

@@ -149,6 +149,23 @@ Limits:
 
 Suggested build order: SEC insiders, then House, then wallets, with the Senate last.
 
+### House collector: built and checked on 10 December 2026
+
+It sends alerts and stores trades. It does not trade.
+
+- **Source:** the Clerk's yearly index file, then one PDF per periodic transaction report. No key is needed. The index is re-read only when it has changed.
+- **Alert rule:** a purchase of a stock, or of options on one, whose range starts at $15,001 or more, in a report filed in the last 7 days. Scanned reports are counted and send nothing.
+- **Reading the reports:** of the 509 reports of 2026, 442 were filed electronically and all were read: 4,130 trades, equal in every report to an independent count of rows in the form. The other 67 (13%) are scanned paper and are not read.
+- **How often it alerts:** 59 reports in 2026 had a qualifying purchase, about one a week, from 20 members. At $1,001 it would be 183 reports from 42 members; at $50,001, 22 reports from 8 members.
+- **How old the information is:** the median purchase was filed 27 days after the trade, and 19% were filed more than 45 days after.
+- **Live check:** a first poll against the Clerk's site read the 509 reports and produced 2 alerts for the last 7 days; a second poll fetched nothing. One alert was compared with the report text by hand.
+
+Limits:
+
+- **The index may lag by a day.** It was last changed on 9 December and its newest report was filed on 8 December. That is one observation.
+- **Only the format seen in 2026 is known to parse.** Earlier years were not tried.
+- **Not tested:** whether House purchases are followed by a rise in the share price.
+
 ## 6. APIs, services and tools needed
 
 No paid API or data service is needed. No data source requires an API key. Alpaca, used for paper trading and price history, needs a free key.
