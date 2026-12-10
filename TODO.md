@@ -63,7 +63,8 @@ Alerts go to ntfy (phone push) and to `data/alerts.txt`. Discord was dropped.
 - [x] Live filter: purchases whose footnotes mention an offering do not alert (they lost in both periods of the study)
 - [x] Fixed: filings that write the trade date with a time zone were silently left out of the research signals (1 of 17 on day one)
 - [x] Research was paused on 2026-12-09 and resumed the same day for one experiment: buying within minutes of the filing
-- [ ] Differentiators to test when research resumes: insider's past record, purchase after a price fall, chief executive against finance chief, first purchase after a long silence (sources in the document, section 9)
+- [x] Four differentiators tested on the daily study, exploratory, definitions fixed before the run (`python -m trade_signal.research.differentiators`; 20-day return above IWM, before costs). Only "finance chief" held in both periods under the live filter (+1.33% early, +1.66% late, on 309 and 251 events). Past record, price fall and chief executive did not; "after a silence" was positive in both periods but not above the rest in the early one
+- [ ] Candidates only, not yet usable: finance chief, and first purchase after a year's silence. Confirm on filings after 2026-09-30 or on paper results before using either
 
 ## 3. Trading through Alpaca (paper first)
 

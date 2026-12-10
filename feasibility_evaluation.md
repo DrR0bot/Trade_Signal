@@ -336,7 +336,9 @@ I recomputed two events by hand from the price tables and they matched.
 - **Dropped filings not inspected.** Step 2 removed about 14,000 filings; I have not looked at what they were.
 - **One benchmark.** Against large companies (SPY) the 20-day figures are +0.03% early and -0.62% late.
 
-### Other differentiators found in published work (not tested here)
+### Other differentiators found in published work
+
+The first four were tested on 10 December 2026; see the next heading.
 
 | Differentiator | Source | Testable with the data we have |
 |---|---|---|
@@ -353,6 +355,41 @@ Two findings bear on timing:
 - **A combination of signals worked best over short holding periods.** Heckmann, Jacobs and Schwarz find this for purchases, which agrees with the first-day result above.
 
 Given the result above, each of these would need to hold in both periods before being used.
+
+### Exploratory: four differentiators (run on 10 December 2026)
+
+Same events and method as above. The definitions were fixed before the run:
+
+- **Past record:** the buyer's earlier purchases, one per stock and calendar month, filed 35 or more days before, so their 20-day result was known. "Gained" means two or more with an average above zero.
+- **Price fall:** the stock's change over the 60 trading days up to the filing day, and whether it closed within 10% of its lowest close of the last 250 trading days.
+- **Title:** chief executive or finance chief, read from the officer title.
+- **Silence:** the buyer's previous purchase filing for the same company was more than 365 days before (records from 2012).
+- **Holds:** the group's 20-day mean is above zero and above the mean of all other events, in both periods.
+
+20-day return above IWM, %, before costs, for the 21,976 events that pass the live filter. "Others" is the mean of all other events in that period.
+
+| Group | 2016 to 2021 | Others | 2022 to 2026 | Others | Holds |
+|---|---|---|---|---|---|
+| Finance chief | +1.33 | +0.87 | +1.66 | -0.35 | Yes |
+| Chief executive | +0.73 | +0.92 | -0.08 | -0.36 | No |
+| Buyer's past purchases gained | +0.72 | +0.98 | +0.08 | -0.59 | No |
+| Buyer's past purchases lost | +1.37 | +0.74 | -0.78 | -0.10 | No |
+| Stock fell 20% or more in 60 days | +1.01 | +0.85 | -0.50 | -0.23 | No |
+| Stock rose in 60 days | +1.22 | +0.66 | -0.09 | -0.42 | No |
+| Within 10% of the 250-day low | +0.03 | +1.09 | -0.11 | -0.37 | No |
+| First purchase after a year's silence | +0.76 | +0.90 | +0.85 | -0.52 | No |
+
+- **Finance chief is the only group that held,** on 309 and 251 events (t 2.0 and 2.2). The 2022 to 2026 median is +0.08%, so a few large gains carry the mean, and 2024 was negative.
+- **The opposite of the published claim.** Chief executives did not beat finance chiefs. Across all 92,341 events, chief executives lost 1.00% in 2022 to 2026 (t -3.4).
+- **Buying after a fall did not help.** Across all events, stocks that had fallen 20% or more lost 0.80% in 2022 to 2026 (t -3.4). Stocks that had risen held across all events (+0.68%, +0.24%) but not under the live filter.
+- **After a silence is a near miss.** Positive in both periods, 0.14 points below the others in the early one.
+- **Past record is inconsistent.** Buyers whose earlier purchases lost did best in the early period and worst in the late one.
+
+Limits:
+
+- **Chance.** About 17 groups were tested on two sets of events; one or two would hold by luck.
+- **The late period is not untouched.** Finance chief and after a silence are candidates only. They need filings after 30 September 2026, or paper results, to confirm.
+- **Titles are per event.** An event counts as "finance chief" if any buyer that day held the title, even when a larger buyer did not.
 
 ## 10. Within-minutes study: pass rule
 
