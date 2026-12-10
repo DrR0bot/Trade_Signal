@@ -180,6 +180,11 @@ def test_filing_outcome_measures_return_above_the_benchmark_after_costs():
     # 8% stop: 10.6 * 0.92 = 9.752, crossed inside the 14:08 bar (low 9.50): sold at 9.752.
     assert result["trail_8"] == pytest.approx(100 * (9.752 / 10.0 - 108.5 / 106.0) - 0.4)
 
+    # Elevator: high of 10.60 gives a trigger of 10.441, crossed at 14:07 while well in profit.
+    assert result["elevator_sold_by"] == "elevator" and result["elevator_sessions"] == 1
+    assert result["elevator"] == pytest.approx(100 * (10.441 / 10.0 - 107.5 / 106.0) - 0.4)
+    assert "elevator_scaled" not in result  # two days of prices are too few to scale by
+
     never_traded = dict(bars, ts=minutes("13:50", "13:51", "13:52", "13:53", "13:54"))
     assert study.filing_outcome(event, never_traded, benchmark, daily_close) == {}
 
@@ -256,3 +261,34 @@ def test_the_study_refuses_to_run_on_partial_data(tmp_path, monkeypatch):
 
     (tmp_path / "done_filings.txt").write_text("a\nb\n")
     assert study.missing_data(None, events) is None
+
+
+# --- Elevator exit (exploratory) -----------------------------------------------------
+
+
+def test_elevator_sells_on_a_drop_from_the_high_only_when_in_profit():
+    # Bought at 10.00: hard stop 9.80, and a sale must fetch 10.05 or more.
+    opens = np.array([10.0, 10.1, 10.4, 10.3, 10.2])
+    highs = np.array([10.1, 10.4, 10.5, 10.3, 10.2])
+    lows = np.array([9.95, 10.05, 10.3, 10.2, 10.1])
+    # High of 10.50 after the third bar: trigger 10.3425. The fourth bar opens below it.
+    assert study.elevator_exit(opens, highs, lows, 0, 1.5, 0.5, 2.0) == (3, 10.3, "elevator")
+    # A wider drop is never reached.
+    assert study.elevator_exit(opens, highs, lows, 0, 5.0, 0.5, 2.0) is None
+
+
+def test_elevator_ignores_a_drop_at_a_loss_and_leaves_it_to_the_hard_stop():
+    opens = np.array([10.0, 10.02, 9.9, 9.75])
+    highs = np.array([10.03, 10.02, 9.9, 9.78])
+    lows = np.array([9.98, 9.85, 9.82, 9.7])
+    # The second bar falls 1.5% below the high of 10.03, but selling there would lose money.
+    # The last bar opens below the 9.80 stop and sells at its open.
+    assert study.elevator_exit(opens, highs, lows, 0, 1.5, 0.5, 2.0) == (3, 9.75, "hard_stop")
+
+
+def test_typical_move_uses_the_twenty_days_before_and_needs_all_of_them():
+    days = [f"2020-01-{day:02d}" for day in range(1, 24)]
+    closes = pd.DataFrame({"ABC": [100 * 1.01**k for k in range(23)]}, index=days)
+    closes.loc[days[21:], "ABC"] = 500.0  # the purchase day and later must not count
+    assert study.typical_move_pct(closes, "ABC", days[21]) == pytest.approx(1.0)
+    assert np.isnan(study.typical_move_pct(closes, "ABC", days[20]))

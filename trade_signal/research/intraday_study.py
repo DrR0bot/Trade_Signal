@@ -46,11 +46,22 @@ TRAILS = (3.0, 5.0, 8.0)
 PRIMARY = "hold_5"
 MIN_T = 2.0
 
+# The "elevator" exit, exploratory, with settings fixed before it was run (2026-12-10):
+# a hard stop below the purchase price; otherwise sell when the price drops from its high,
+# but only at a profit. The first set is in %, the second in multiples of the stock's
+# typical daily move (average absolute daily change over the 20 trading days before).
+ELEVATOR = {"drop": 1.5, "min_profit": 0.5, "hard_stop": 2.0}
+ELEVATOR_SCALED = {"drop": 0.5, "min_profit": 0.25, "hard_stop": 2.0}
+TYPICAL_MOVE_DAYS = 20
+SESSIONS = 5
+
 MEASURES = {
     PRIMARY: "Buy after 5 min, sell at close of session 5 (the pass rule)",
     "same_day": "Buy after 5 min, sell at that day's close",
     "fast_hold_5": "Buy after 1 min, sell at close of session 5",
     **{f"trail_{trail:g}": f"Buy after 5 min, {trail:g}% trailing stop, else close of session 5" for trail in TRAILS},
+    "elevator": "Elevator: 2% stop, sell 1.5% off the high if 0.5% up",
+    "elevator_scaled": "Elevator scaled to the stock's typical daily move",
 }
 
 
@@ -77,6 +88,43 @@ def trailing_exit(opens, highs, lows, start: int, trail_pct: float) -> tuple[int
         return None
     first = int(np.argmax(hit))
     return start + first, float(min(stops[first], opens[start + first]))
+
+
+def elevator_exit(
+    opens, highs, lows, start: int, drop_pct: float, min_profit_pct: float, hard_stop_pct: float
+) -> tuple[int, float, str] | None:
+    """Where the elevator exit would have sold: (bar, price, reason), or None.
+
+    hard_stop: the price fell `hard_stop_pct` below the purchase price.
+    elevator: the price fell `drop_pct` below its high since the purchase, and selling
+    there still leaves `min_profit_pct` or more. A drop that would sell for less is ignored.
+    As with the trailing stop, each bar is judged against the high reached before it,
+    and a stock that opens below a trigger sells at that open. The hard stop goes first.
+    """
+    entry = opens[start]
+    bar_opens, bar_lows = opens[start:], lows[start:]
+    peak = np.maximum.accumulate(np.concatenate(([entry], highs[start:])))[:-1]
+    stop = entry * (1 - hard_stop_pct / 100)
+    trigger = peak * (1 - drop_pct / 100)
+    sale = np.minimum(trigger, bar_opens)
+    stopped = bar_lows <= stop
+    lifted = (bar_lows <= trigger) & (sale >= entry * (1 + min_profit_pct / 100))
+    hit = stopped | lifted
+    if not hit.any():
+        return None
+    first = int(np.argmax(hit))
+    if stopped[first]:
+        return start + first, float(min(stop, bar_opens[first])), "hard_stop"
+    return start + first, float(sale[first]), "elevator"
+
+
+def typical_move_pct(daily_close: pd.DataFrame, symbol: str, day: str, days: int = TYPICAL_MOVE_DAYS) -> float:
+    """Average absolute daily change, in %, over the `days` trading days before `day`. NaN if too short."""
+    row = daily_close.index.get_loc(day)
+    if row < days + 1:
+        return np.nan
+    closes = daily_close[symbol].iloc[row - days - 1 : row]
+    return float(100 * closes.pct_change().abs().mean())
 
 
 class Benchmark:
@@ -133,6 +181,24 @@ def filing_outcome(event, bars: dict[str, np.ndarray], benchmark: Benchmark, dai
             bar, price = sale
             result[f"trail_{trail:g}"] = _excess(price, opens[start], benchmark.close_at(times[bar]), bench_entry)
         result[f"stopped_{trail:g}"] = sale is not None
+
+    move = typical_move_pct(daily_close, event.symbol, event.entry_day)
+    scaled = {name: multiple * move for name, multiple in ELEVATOR_SCALED.items()}
+    scaled["drop"] = min(max(scaled["drop"], 0.1), 5.0)  # the limits of the original
+    for name, settings in (("elevator", ELEVATOR), ("elevator_scaled", scaled)):
+        if np.isnan(settings["hard_stop"]):  # too little price history to scale by
+            continue
+        sale = elevator_exit(
+            opens, bars["high"], bars["low"], start,
+            settings["drop"], settings["min_profit"], settings["hard_stop"],
+        )
+        if sale is None:
+            result[name], result[f"{name}_sold_by"], result[f"{name}_sessions"] = result[PRIMARY], "time_limit", SESSIONS
+        else:
+            bar, price, reason = sale
+            result[name] = _excess(price, opens[start], benchmark.close_at(times[bar]), bench_entry)
+            result[f"{name}_sold_by"] = reason
+            result[f"{name}_sessions"] = len(np.unique(times[start : bar + 1].astype("datetime64[D]")))
     return result
 
 
@@ -213,6 +279,10 @@ def print_report(market: pd.DataFrame, outside: pd.DataFrame) -> None:
     print(f"First trade more than 30 minutes after the 5-minute mark: {100 * late_trade:.1f}% of them")
     for trail in TRAILS:
         print(f"Sold by the {trail:g}% trailing stop: {100 * bought[f'stopped_{trail:g}'].astype(float).mean():.1f}%")
+    for name in ("elevator", "elevator_scaled"):
+        sold_by = bought[f"{name}_sold_by"].value_counts(normalize=True)
+        shares = ", ".join(f"{reason} {100 * share:.1f}%" for reason, share in sold_by.items())
+        print(f"{MEASURES[name]}: {shares}; held {bought[f'{name}_sessions'].mean():.1f} sessions on average")
 
     print("\nReturn above small companies (IWM), %, after 0.4% costs. early = 2016 to 2021, late = 2022 onwards.")
     print(f"  {'measure':<62}{'period':<7}{'filings':>8}{'mean':>8}{'median':>8}{'% up':>7}{'t':>6}")

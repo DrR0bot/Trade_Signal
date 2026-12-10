@@ -48,7 +48,10 @@ Alerts go to ntfy (phone push) and to `data/alerts.txt`. Discord was dropped.
 - [x] Pass rule for the intraday study: agreed 2026-12-09 and recorded in the document, section 10, before any result was computed
 - [x] Minute-price downloader and study code written and tested on made-up data (`...research.minute_prices`, `...research.intraday_study`); the study refuses to run until all times and prices are present
 - [x] Minute prices fetched for the 1,976 market-hours filings of 2016 to May 2021, and for IWM for every minute since 2016; they agree with the daily prices (98.5% of day-end prices within 1%)
-- [ ] After the filing times are complete: `python -m trade_signal.research.minute_prices` (about 15 minutes), then `python -m trade_signal.research.intraday_study`, and judge the result against the pass rule
+- [x] Within-minutes study run on 2026-12-10 on 3,611 market-hours filings: **FAIL** against the pass rule. After 0.4% costs: +0.53% in 2016 to 2021 (t 3.7), +0.03% in 2022 to 2026 (t 0.1). Two filings recomputed by hand match
+- [x] Exploratory, same data: trailing stops of 3%, 5% and 8% did worse than holding in both periods; selling at the same day's close lost in both periods
+- [x] Exploratory, settings fixed before the run: the "elevator" exit (sell on a drop from the high, only in profit, with a hard stop). File defaults (1.5% drop, 0.5% profit, 2% stop): -0.12% early, -0.26% late. Scaled to each stock's typical daily move: -0.02% early, -0.07% late, held 2.3 sessions instead of 5. Both below holding after 0.4% costs
+- [ ] Decide what follows the failed test (the rule forbids re-tuning on the same data and calling it a pass)
 - [ ] Study weaknesses to fix: bankrupt companies are valued at their last price; results are before costs; 14,000 filings dropped by the price check have not been inspected
 - [x] Live filter: reported price must be within 30% of the market price (the history shows preferred shares and typing errors reported as purchases)
 - [x] Live filter: purchases whose footnotes mention an offering do not alert (they lost in both periods of the study)
@@ -75,8 +78,10 @@ account to check that real orders behave like the replay.
 - [x] Safety limits: paper keys only, $110 per alert, $330 per session, never more than account cash, one order per filing, one position per stock, `data/STOP` file halts buying
 - [x] Baseline rule: limit buy at the ask within 30 minutes of the filing, skipped while bid and ask are more than 1% apart; 5% trailing stop; sale before the close of session 5
 - [ ] **You:** run `python -m trade_signal.run_trader` in a second terminal, next to the alert loop
-- [ ] Replace the assumed 0.2% cost per side with the bid-ask gap recorded at each paper purchase (Alpaca commission is $0; regulatory fees are about 1 cent on a $110 sale)
-- [ ] Quotes: the free real-time quotes come from one exchange and jump for thinly traded stocks; count how many alerts are missed because of it before considering paid data
+- [x] Cost report built: `python -m trade_signal.trading.costs` measures each paper purchase and sale against the prices the studies assume, and counts alerts not bought by reason (quotes, too late, budget, not tradable)
+- [ ] Replace the assumed 0.4% round trip with the measured cost once 30 trades are complete (first two purchases: +0.11% and +0.23%; no sales yet). Regulatory fees of about 1 cent on a $110 sale are not in the report
+- [ ] Quotes: the free real-time quotes come from one exchange and jump for thinly traded stocks; read the count of alerts missed because of it from the cost report before considering paid data
+- [ ] The trader must run at each open: on 2026-12-10, 14 alerts were waiting that it had never looked at
 - [ ] Push a phone alert when the trader buys or sells
 - [ ] Parameter study on history: best parameters per signal group, chosen on early years, judged on later years
 - [ ] Compare paper results with the replay over 4 to 8 weeks

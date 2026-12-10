@@ -326,7 +326,7 @@ I recomputed two events by hand from the price tables and they matched.
 ### What it means
 
 - Buying the morning after a filing and holding for days or weeks has not paid since 2022.
-- Buying within minutes of the filing, which is what the live bot does, is untested. It needs the exact time of each past filing and minute prices.
+- Buying within minutes of the filing, which is what the live bot does, was tested afterwards and failed its pass rule (section 10).
 
 ### Weaknesses
 
@@ -389,6 +389,68 @@ These are exploratory. They cannot turn a fail into a pass.
 - **The late period is not untouched.** The daily study in section 9 already showed 2022 to 2026 for next-morning purchases.
 - **Few filings qualify.** Of the first 16,453 filing times fetched (2016 to May 2021), 18.2% fall between 09:30 and 15:30 Eastern and 73.3% come at 16:00 or later.
 - **Prices are trades, not quotes.** Minute prices show what traded, not the ask the bot would have paid. The 0.4% stands in for that gap and is an assumption.
+
+### Data used
+
+- **Filing times:** the acceptance time in each filing's header on EDGAR, for 32,990 filings; 102 have no file there.
+- **Minute prices:** Alpaca, regular hours only, adjusted like the daily prices. Day-end minute prices are within 1% of the daily close on 98.5% of days checked.
+- **Filings after the checks of the rule:** 20,516. Of these 3,613 (17.6%) were accepted between 09:30 and 15:30 Eastern, 1,486 (7.2%) before the open and 15,417 (75.1%) later.
+- **Bought:** 3,611 of the 3,613. For 3.1% the first trade came more than 30 minutes after the 5-minute mark.
+
+### Result: fail (run on 10 December 2026)
+
+Return above small companies (IWM), %, after 0.4% costs.
+
+| Period | Filings | Mean | Median | % positive | t |
+|---|---|---|---|---|---|
+| 2016 to 2021 | 2,180 | +0.53 | +0.01 | 50.2 | 3.7 |
+| 2022 to 2026 | 1,431 | +0.03 | -0.18 | 47.7 | 0.1 |
+
+- **The rule is not met.** The 2022 to 2026 mean is not distinguishable from zero.
+- **Checked by hand.** Two filings recomputed from fresh price requests match the study.
+
+### Exploratory results
+
+These cannot change the verdict. Mean return above IWM, %, after 0.4% costs.
+
+| Variant | 2016 to 2021 | 2022 to 2026 |
+|---|---|---|
+| Sell at the close of the purchase day | -0.18 | -0.31 |
+| Buy 1 minute after acceptance | +0.66 | +0.09 |
+| 3% trailing stop | -0.09 | -0.23 |
+| 5% trailing stop (the paper trader's setting) | +0.04 | -0.09 |
+| 8% trailing stop | +0.22 | -0.02 |
+| Accepted outside the window, bought at the next open | +0.51 | -0.06 |
+
+- **Trailing stops did worse than holding in both periods.** The 3%, 5% and 8% stops sold 64%, 42% and 24% of positions. The tighter the stop, the worse the result.
+- **Speed adds little.** Buying after 1 minute instead of 5 adds about 0.1 points.
+- **A minority of large gains carries the mean.** The median is at or below zero in every row of 2022 to 2026.
+- **Costs decide the outcome.** For 2022 to 2026 the mean is +0.43% before costs (t 2.4) and +0.23% at 0.2% for the round trip (t 1.2).
+
+### Exploratory: the "elevator" exit
+
+The idea: ride a rising price and sell when it drops from its high, but only at a profit; a hard stop limits losses. More and shorter trades would then compound faster. The settings were fixed before the run.
+
+- **File defaults:** hard stop 2% below the purchase price; sell 1.5% below the high since purchase if that sale is 0.5% or more above the purchase price; otherwise the close of session 5.
+- **Scaled to the stock:** the same with 2, 0.5 and 0.25 times the stock's typical daily move (average absolute daily change over the 20 trading days before). This stands in for ATR; the daily data has no highs and lows.
+
+Return above IWM, %, after 0.4% costs, same filings.
+
+| Exit | 2016 to 2021 | 2022 to 2026 | Median 2022 to 2026 | Sessions held |
+|---|---|---|---|---|
+| Hold to the close of session 5 | +0.53 | +0.03 | -0.18 | 5 |
+| Elevator, file defaults | -0.12 | -0.26 | -0.34 | 2.9 |
+| Elevator, scaled to the stock | -0.02 | -0.07 | +0.01 | 2.3 |
+
+- **Neither version beat holding after costs.** With the file defaults the hard stop sold 34% of positions: fixed levels of 1.5% and 2% are inside the normal noise of these stocks.
+- **The scaled version earns more per session before costs.** For 2022 to 2026 it made +0.33% in 2.3 sessions against +0.43% in 5 for holding. Each extra trade pays the cost again, which reverses the order.
+- **Break-even cost.** By rough arithmetic on these averages, the scaled version beats holding per session only if a round trip costs under about 0.25%.
+- **Limits.** None of the 2022 to 2026 figures is distinguishable from zero. Sessions held is an average over both periods. 45 early filings lacked the price history to scale.
+
+### What follows
+
+- The cost actually paid on the paper account replaces the assumed 0.4%.
+- Nothing found in this data may be re-tuned and called a pass. A new filter needs later filings or paper results to confirm it.
 
 ## 11. What I verified and what I did not
 
