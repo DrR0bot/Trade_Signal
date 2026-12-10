@@ -543,6 +543,43 @@ These are exploratory. They cannot turn a fail into a pass.
 - **The evening filing is not always the first news.** A stock can have had another filing earlier the same day.
 - **The paper trader cannot do this today.** It buys in regular hours only.
 
+### Data used
+
+- **Filings after the checks of the rule:** 12,743 accepted between 16:00 and 19:30 Eastern on a full trading day.
+- **Prices:** Alpaca minute prices from the close to 20:00 Eastern, for the stock and for IWM.
+- **Bought:** 6,326 of the 12,743 (49.6%) had an after-hours trade 5 or more minutes after acceptance: 2,773 of 7,147 (39%) in 2016 to 2021 and 3,553 of 5,596 (63%) in 2022 to 2026. The median wait from acceptance to the purchase was 11 minutes.
+
+### Result: fail (run on 10 December 2026)
+
+Return above small companies (IWM), %, after 0.7% costs.
+
+| Period | Filings | Mean | Median | % positive | t |
+|---|---|---|---|---|---|
+| 2016 to 2021 | 2,773 | +0.55 | -0.05 | 49.6 | 4.0 |
+| 2022 to 2026 | 3,553 | +0.01 | -0.57 | 45.6 | -0.8 |
+
+- **The rule is not met.** The 2022 to 2026 mean is not distinguishable from zero. Its t-statistic is negative because it is taken from monthly means, whose average is below zero.
+- **Checked by hand.** Two filings recomputed from fresh price requests match the study.
+
+### Exploratory results
+
+These cannot change the verdict. Mean return above IWM, %.
+
+| Variant | 2016 to 2021 | 2022 to 2026 |
+|---|---|---|
+| Bought that evening, before costs | +1.25 | +0.71 |
+| Bought that evening, 0.4% costs | +0.85 | +0.31 |
+| Bought that evening, 1.0% costs | +0.25 | -0.29 |
+| The same filings bought at the next open, 0.4% costs | +0.53 | -0.06 |
+| Filings with no evening trade, bought at the next open, 0.4% costs | +0.27 | -0.31 |
+| All evening filings bought at the next open, 0.4% costs | +0.37 | -0.17 |
+
+- **Buying the same evening beat waiting for the open by about 0.4 points before costs** in 2022 to 2026: +0.71% (t 3.2) against +0.34% for the same filings.
+- **The assumed extra cost takes most of that.** After costs the evening purchase made +0.01% and the next open -0.06%.
+- **Costs decide the outcome.** At 0.4% the 2022 to 2026 mean is +0.31% (t 0.9); at 1.0% it is -0.29% (t -2.5). The real after-hours gap has not been measured.
+- **Filings with no evening trade did worse.** The less liquid stocks are not a hidden opportunity.
+- **The two periods are not alike.** Far more filings had an evening trade in the later years, so the early sample leans more towards liquid stocks.
+
 ## 12. What I verified and what I did not
 
 Verified today from the sources below:

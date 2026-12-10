@@ -55,8 +55,11 @@ Alerts go to ntfy (phone push) and to `data/alerts.txt`. Discord was dropped.
 - [x] Exploratory, settings fixed before the run: the "elevator" exit (sell on a drop from the high, only in profit, with a hard stop). File defaults (1.5% drop, 0.5% profit, 2% stop): -0.12% early, -0.26% late. Scaled to each stock's typical daily move: -0.02% early, -0.07% late, held 2.3 sessions instead of 5. Both below holding after 0.4% costs
 - [x] Pass rule for the after-hours study: agreed 2026-12-10 and recorded in the document, section 11, before any after-hours price was downloaded (0.7% assumed for the round trip)
 - [x] After-hours downloader and study code written and tested on made-up data; 12,743 filings accepted between 16:00 and 19:30 Eastern qualify
-- [ ] **You:** run `python -m trade_signal.research.minute_prices --evening` (about 90 minutes; safe to stop and start again), then tell me
-- [ ] Run the after-hours study (`python -m trade_signal.research.evening_study`) and record the verdict
+- [x] After-hours prices downloaded for all 12,743 filings (`python -m trade_signal.research.minute_prices --evening`)
+- [x] After-hours study run on 2026-12-10 (`python -m trade_signal.research.evening_study`): **FAIL** against the pass rule. 6,326 of 12,743 filings (49.6%) had an evening trade to buy at. After 0.7% costs: +0.55% in 2016 to 2021 (t 4.0), +0.01% in 2022 to 2026 (t -0.8). Two filings recomputed by hand match
+- [x] Exploratory, same filings: before costs the evening purchase made +0.71% in 2022 to 2026 (t 3.2) against +0.34% at the next open, so buying the same evening gained about 0.4 points, of which the extra cost assumed for it (0.3 points) takes most
+- [x] Checked: Alpaca serves historical full-market bid and ask quotes on the free plan (one request, VSI 2018-02-06: bid 3.80, ask 3.85)
+- [ ] Measure the real bid-ask gap at the purchase and the sale of the 3,611 daytime filings, to replace the assumed 0.4% (exploratory; about 50 minutes of requests)
 - [ ] Decide what follows the failed test (the rule forbids re-tuning on the same data and calling it a pass)
 - [ ] Study weaknesses to fix: bankrupt companies are valued at their last price; results are before costs; 14,000 filings dropped by the price check have not been inspected
 - [x] Live filter: reported price must be within 30% of the market price (the history shows preferred shares and typing errors reported as purchases)
