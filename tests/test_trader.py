@@ -61,7 +61,7 @@ class FakeBroker:
         return matches[0] if matches else None
 
     def cancel_order(self, order_id):
-        if self.orders[order_id]["status"] == "new":
+        if self.orders[order_id]["status"] in ("new", "partially_filled"):
             self.orders[order_id]["status"] = "canceled"
 
     # Helpers for the tests
@@ -69,6 +69,9 @@ class FakeBroker:
         order.update(
             status="filled", filled_qty=order["qty"], filled_avg_price=str(price), filled_at=when.isoformat()
         )
+
+    def fill_partly(self, order: dict, qty: int, price: float):
+        order.update(status="partially_filled", filled_qty=str(qty), filled_avg_price=str(price))
 
     def of_type(self, kind: str) -> list[dict]:
         return [o for o in self.orders.values() if o["type"] == kind]
@@ -318,6 +321,79 @@ def test_a_missing_or_cancelled_stop_is_put_back(conn):
     first["status"] = "canceled"  # Alpaca may cancel a stop itself, for example after a split
     assert run_cycle(conn, broker, now=at(WED, "10:04"))["stop_placed"] == 1
     assert [o["status"] for o in broker.of_type("trailing_stop")] == ["canceled", "new"]
+
+
+def test_a_partly_filled_stop_is_counted_and_only_the_rest_is_sold(conn):
+    broker = FakeBroker()
+    stop = bought(conn, broker)  # 11 shares
+    broker.fill_partly(stop, 4, 9.70)
+    assert run_cycle(conn, broker, now=at(MON, "11:00"))["holding"] == 1
+
+    assert run_cycle(conn, broker, now=at(TUE, "15:45"), pause=lambda _s: None)["sell_placed"] == 1
+    (sale,) = broker.of_type("market")
+    assert sale["qty"] == "7"
+    broker.fill(sale, 10.40, at(TUE, "15:45:05"))
+    assert run_cycle(conn, broker, now=at(TUE, "15:46"))["sold_time_limit"] == 1
+    row = trades.get(conn, "a-1")
+    assert row["state"] == "closed" and row["qty"] == 11
+    assert row["exit_price"] == pytest.approx((4 * 9.70 + 7 * 10.40) / 11)
+
+
+def test_a_stop_cancelled_after_a_partial_fill_is_replaced_for_the_remaining_shares(conn):
+    broker = FakeBroker()
+    stop = bought(conn, broker)
+    broker.fill_partly(stop, 4, 9.70)
+    stop["status"] = "canceled"
+    assert run_cycle(conn, broker, now=at(THU, "11:00"))["stop_placed"] == 1
+    assert [o["qty"] for o in broker.of_type("trailing_stop")] == ["11", "7"]
+
+    # If the cancelled stop had sold everything, the trade is simply closed.
+    second = broker.of_type("trailing_stop")[1]
+    broker.fill_partly(second, 7, 9.50)
+    second["status"] = "canceled"
+    assert run_cycle(conn, broker, now=at(THU, "11:05"))["sold_trailing_stop"] == 1
+    row = trades.get(conn, "a-1")
+    assert row["state"] == "closed" and row["exit_price"] == pytest.approx((4 * 9.70 + 7 * 9.50) / 11)
+    assert len(broker.of_type("trailing_stop")) == 2
+
+
+def test_a_stop_placed_but_not_recorded_is_found_again_not_placed_twice(conn):
+    broker = FakeBroker()
+    stop = bought(conn, broker)
+    trades.save(conn, "a-1", stop_order_id=None)  # as after a crash between placing and recording
+
+    assert run_cycle(conn, broker, now=at(WED, "10:03"))["stop_placed"] == 1
+    assert broker.of_type("trailing_stop") == [stop]
+    assert trades.get(conn, "a-1")["stop_order_id"] == stop["id"]
+    assert stop["client_order_id"] == "ts-a-1-stop-1"
+
+
+def test_a_sale_placed_but_not_recorded_is_found_again_not_placed_twice(conn):
+    broker = FakeBroker()
+    bought(conn, broker)
+    run_cycle(conn, broker, now=at(TUE, "15:45"), pause=lambda _s: None)
+    (sale,) = broker.of_type("market")
+    trades.save(conn, "a-1", state="exiting", sell_order_id=None)  # as after a crash
+    broker.fill(sale, 10.40, at(TUE, "15:45:05"))
+
+    assert run_cycle(conn, broker, now=at(TUE, "15:46"), pause=lambda _s: None)["sell_placed"] == 1
+    assert run_cycle(conn, broker, now=at(TUE, "15:47"))["sold_time_limit"] == 1
+    assert broker.of_type("market") == [sale]
+    assert trades.get(conn, "a-1")["exit_price"] == 10.40
+
+
+def test_older_trades_table_gets_the_new_columns(conn):
+    conn.execute(
+        "CREATE TABLE trades (accession TEXT PRIMARY KEY, symbol TEXT NOT NULL, state TEXT NOT NULL,"
+        " reason TEXT, trail_pct REAL, max_hold_sessions INTEGER, qty INTEGER, limit_price REAL, bid REAL,"
+        " ask REAL, buy_submitted_at TEXT, entry_price REAL, entry_time TEXT, stop_order_id TEXT,"
+        " sell_order_id TEXT, exit_price REAL, exit_time TEXT, updated_at TEXT NOT NULL)"
+    )
+    conn.execute("INSERT INTO trades (accession, symbol, state, qty, updated_at) VALUES ('a-1', 'LKFN', 'holding', 11, '')")
+    trades.ensure_table(conn)
+    trades.ensure_table(conn)  # a second time changes nothing
+    row = trades.get(conn, "a-1")
+    assert row["qty"] == 11 and row["sold_qty"] is None and row["sold_value"] is None
 
 
 def test_close_on_or_before_asks_for_unadjusted_prices_up_to_the_day():

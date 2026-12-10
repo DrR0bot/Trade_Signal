@@ -135,10 +135,14 @@ class Benchmark:
         self._opens = bars["open"].to_numpy(dtype=float)
         self._closes = bars["close"].to_numpy(dtype=float)
 
-    def open_from(self, moment: np.datetime64) -> float:
-        """The open of the first minute at or after `moment`."""
+    def open_from(self, moment: np.datetime64, within: np.timedelta64 | None = None) -> float:
+        """The open of the first minute at or after `moment`; NaN if that is more than `within` later."""
         position = int(np.searchsorted(self._times, moment))
-        return self._opens[position] if position < len(self._times) else np.nan
+        if position == len(self._times):
+            return np.nan
+        if within is not None and self._times[position] - moment > within:
+            return np.nan
+        return self._opens[position]
 
     def close_at(self, moment: np.datetime64) -> float:
         """The close of the last minute at or before `moment`."""

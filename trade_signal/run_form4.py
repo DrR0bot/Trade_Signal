@@ -27,21 +27,30 @@ import requests
 from trade_signal.alerts import alert_file, ntfy
 from trade_signal.alerts.message import format_alert
 from trade_signal.brokers.alpaca import AlpacaClient, AlpacaError
-from trade_signal.collectors.sec_form4 import FEED_PAGE_SIZE, FeedEntry, SecBlocked, SecClient
+from trade_signal.collectors.sec_form4 import (
+    FEED_PAGE_SIZE,
+    FeedEntry,
+    SecBlocked,
+    SecClient,
+    parse_form4,
+)
 from trade_signal.config import ALERTS_FILE, DB_PATH, LOG_DIR, load_settings
 from trade_signal.scoring.insider_filter import (
     ALERT,
     DEFAULT_MIN_USD,
+    DUPLICATE,
     PRICE_MISMATCH,
     PURCHASE_REASONS,
     evaluate,
     price_matches_market,
+    purchase_key,
 )
 from trade_signal.storage import db
 
 LOG = logging.getLogger("trade_signal.form4")
 EASTERN = ZoneInfo("America/New_York")
 RETRY_FOR = timedelta(hours=24)  # how long a filing that failed to download is tried again
+DUPLICATE_WINDOW = timedelta(days=3)  # related filers report the same purchase within days
 
 Deliver = Callable[[str, str], None]  # (alert text, filing URL)
 MarketPrice = Callable[[str, date], float | None]  # (ticker, day) -> closing price, if known
@@ -66,6 +75,19 @@ def _price_is_wrong(form4, purchase, market_price: MarketPrice | None) -> bool:
         LOG.warning("Could not check the price of %s: %s", form4.ticker, exc)
         return False
     return bool(market) and not price_matches_market(purchase.avg_price, market)
+
+
+def _already_alerted(conn, form4) -> bool:
+    """True if a recent alert reports exactly the same purchase (filed by a related filer)."""
+    since = datetime.now(timezone.utc) - DUPLICATE_WINDOW
+    key = purchase_key(form4)
+    for xml in db.alerted_filings(conn, since.isoformat(timespec="seconds")):
+        try:
+            if purchase_key(parse_form4(xml)) == key:
+                return True
+        except ValueError:
+            continue
+    return False
 
 
 def _process(
@@ -104,6 +126,8 @@ def _process(
     status = decision.reason
     if status == ALERT and _price_is_wrong(form4, decision.purchase, market_price):
         status = PRICE_MISMATCH
+    if status == ALERT and _already_alerted(conn, form4):
+        status = DUPLICATE
     alert_text = None
     if status == ALERT:
         alert_text = format_alert(form4, decision.purchase, entry.index_url, entry.accepted_at)

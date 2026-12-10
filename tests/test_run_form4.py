@@ -218,6 +218,28 @@ def test_a_stored_filing_is_never_overwritten_unless_its_download_had_failed(con
     assert conn.execute("SELECT status, alert_text FROM filings").fetchall() == [("alert", "first")]
 
 
+def test_the_same_purchase_filed_by_a_related_filer_alerts_once(conn):
+    """A fund and its manager each file a Form 4 with identical purchase lines."""
+    fund, manager, colleague = entry(1), entry(2), entry(3)
+    by_manager = parse_form4(PURCHASE_XML.replace("Saba Capital Management, L.P.", "Weinstein Boaz"))
+    # Another insider who bought the same number of shares owns a different total afterwards.
+    by_colleague = parse_form4(
+        PURCHASE_XML.replace("Saba Capital Management, L.P.", "Someone Else").replace("2367934", "5000")
+    )
+    assert by_manager.owners != PURCHASE.owners
+    filings = {fund.accession: PURCHASE, manager.accession: by_manager, colleague.accession: by_colleague}
+    outbox = Outbox()
+
+    client = FakeClient([[fund, manager, colleague]], filings)  # handled in this order
+    stats = poll_once(client, conn, outbox)
+
+    assert stats == {"alert": 2, "duplicate": 1, "alert_sent": 2}
+    stored = dict(conn.execute("SELECT accession, status FROM filings"))
+    assert stored[manager.accession] == "duplicate" and stored[colleague.accession] == "alert"
+    kept = conn.execute("SELECT ownership_xml FROM filings WHERE status = 'duplicate'").fetchone()[0]
+    assert "Weinstein Boaz" in kept  # still stored as research data
+
+
 def test_reads_older_pages_until_it_reaches_known_filings(conn):
     old, straddler, mid, new = entry(1), entry(2), entry(3), entry(4)
     filings = {e.accession: SALE for e in (old, straddler, mid, new)}
@@ -333,7 +355,9 @@ def test_reported_price_is_checked_against_the_market(conn):
     ]
     for number, (price, outcome) in enumerate(cases, start=1):
         filing = entry(number)
-        client = FakeClient([[filing]], {filing.accession: PURCHASE})
+        # A different holding after each purchase, so the cases are not duplicates of each other.
+        purchase = parse_form4(PURCHASE_XML.replace("2367934", str(2367934 + number)))
+        client = FakeClient([[filing]], {filing.accession: purchase})
         outbox = Outbox()
         stats = poll_once(client, conn, outbox, max_pages=1, market_price=market_price_of(price))
         assert stats[outcome] == 1, (price, stats)

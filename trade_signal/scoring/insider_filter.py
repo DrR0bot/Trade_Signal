@@ -18,10 +18,11 @@ PLAN_10B5_1 = "plan_10b5_1"
 BELOW_THRESHOLD = "below_threshold"
 OFFERING = "offering"
 PRICE_MISMATCH = "price_mismatch"  # set by the poller, which can look up market prices
+DUPLICATE = "duplicate"  # set by the poller: the same purchase was already alerted from another filing
 
 # Outcomes where the filing reports an open-market purchase, alerted or not.
 PURCHASE_REASONS = frozenset(
-    {ALERT, NO_PRICE, PLAN_10B5_1, BELOW_THRESHOLD, OFFERING, PRICE_MISMATCH}
+    {ALERT, NO_PRICE, PLAN_10B5_1, BELOW_THRESHOLD, OFFERING, PRICE_MISMATCH, DUPLICATE}
 )
 
 # Words in a footnote that mark shares bought from the company rather than on the market.
@@ -56,6 +57,19 @@ class Decision:
 
 def _purchase_lines(form4: Form4) -> list:
     return [t for t in form4.transactions if t.code == "P" and t.acquired_disposed == "A"]
+
+
+def purchase_key(form4: Form4) -> tuple:
+    """Identifies one purchase across filings.
+
+    Related filers (a fund and its manager, say) each file their own Form 4 for the same
+    purchase, with identical lines. Two insiders who each bought the same number of
+    shares differ in the shares they own afterwards, so they stay separate.
+    """
+    lines = frozenset(
+        (t.date, t.shares, t.price, t.shares_owned_after) for t in _purchase_lines(form4)
+    )
+    return form4.issuer_cik, lines
 
 
 def summarise_purchase(form4: Form4) -> Purchase | None:

@@ -113,6 +113,16 @@ def failed_fetches(conn: sqlite3.Connection, since: str) -> list[tuple[str, str,
     return [tuple(row) for row in rows]
 
 
+def alerted_filings(conn: sqlite3.Connection, since: str) -> list[str]:
+    """The stored filings (as XML) of alerts first seen at or after `since`."""
+    rows = conn.execute(
+        "SELECT ownership_xml FROM filings WHERE status = 'alert'"
+        " AND ownership_xml IS NOT NULL AND first_seen_at >= ?",
+        (since,),
+    )
+    return [row[0] for row in rows]
+
+
 def pending_alerts(conn: sqlite3.Connection) -> list[tuple[str, str, str]]:
     """Alerts stored but not yet delivered, oldest first: (accession, text, filing URL)."""
     rows = conn.execute(

@@ -452,7 +452,44 @@ Return above IWM, %, after 0.4% costs, same filings.
 - The cost actually paid on the paper account replaces the assumed 0.4%.
 - Nothing found in this data may be re-tuned and called a pass. A new filter needs later filings or paper results to confirm it.
 
-## 11. What I verified and what I did not
+## 11. After-hours study: pass rule
+
+Agreed on 10 December 2026, before any after-hours price was downloaded or any result computed. The rule is not to be changed once results are seen.
+
+### The question
+
+Three in four qualifying filings arrive after the close. Does buying them the same evening, in after-hours trading, pay after costs?
+
+### The test
+
+- **Filings:** the same checks as section 10. The $2 check uses that day's close.
+- **Time of filing:** accepted by the SEC between 16:00 and 19:30 Eastern on a trading day with a full session. The earliest such filing per stock per day.
+- **Buy:** at the open of the first after-hours minute that starts 5 or more minutes after acceptance and before 20:00 Eastern that evening. A stock with no such trade is not bought, and those are counted.
+- **Sell:** at the close of session 5; the next trading day is session 1.
+- **Measure:** the stock's return minus the return of small companies (IWM) from the minute of purchase to the same close, minus 0.7% for the round trip: 0.5% for the evening purchase and 0.2% for the sale. Means cap each return at the 1st and 99th percentile.
+
+### Pass or fail
+
+- **Pass:** the 2022 to 2026 mean is above zero with a t-statistic of 2 or more, taken from monthly means, and the 2016 to 2021 mean is also above zero.
+- **Fail:** anything else.
+
+### Reported but not part of the rule
+
+These are exploratory. They cannot turn a fail into a pass.
+
+- The same filings bought at the next open, at 0.4% for the round trip.
+- The result at other cost levels.
+
+### Known limits before the results
+
+- **The 0.7% is a guess.** After-hours bid-ask gaps are wider than in the day and none has been measured here.
+- **Only stocks that traded that evening can be tested.** That favours the more liquid ones, so the result does not describe all evening filings.
+- **Prices are trades, not quotes,** and an after-hours trade can be a few shares.
+- **The late period is not untouched.** Section 10 already showed these filings bought at the next open.
+- **The evening filing is not always the first news.** A stock can have had another filing earlier the same day.
+- **The paper trader cannot do this today.** It buys in regular hours only.
+
+## 12. What I verified and what I did not
 
 Verified today from the sources below:
 
@@ -482,7 +519,7 @@ Not verified:
 - The differentiators in section 9: taken from abstracts and search summaries, not from reading each paper in full.
 - Cloud server prices.
 
-## 12. Sources
+## 13. Sources
 
 - [SEC: EDGAR hours and filing dates](https://www.sec.gov/submit-filings/filer-support-resources/how-do-i-guides/determine-status-my-filing)
 - [17 CFR 240.16a-3: Form 4 deadline](https://www.ecfr.gov/current/title-17/section-240.16a-3)

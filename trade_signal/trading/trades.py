@@ -44,13 +44,23 @@ CREATE TABLE IF NOT EXISTS trades (
     sell_order_id     TEXT,
     exit_price        REAL,
     exit_time         TEXT,
-    updated_at        TEXT NOT NULL
+    updated_at        TEXT NOT NULL,
+    sold_qty          INTEGER,
+    sold_value        REAL
 )
 """
+
+# Columns added after the first version: name -> type. Older databases get them here.
+# sold_qty and sold_value count shares sold by orders that ended partly filled.
+_ADDED_COLUMNS = {"sold_qty": "INTEGER", "sold_value": "REAL"}
 
 
 def ensure_table(conn: sqlite3.Connection) -> None:
     conn.execute(_SCHEMA)
+    existing = {row[1] for row in conn.execute("PRAGMA table_info(trades)")}
+    for name, kind in _ADDED_COLUMNS.items():
+        if name not in existing:
+            conn.execute(f"ALTER TABLE trades ADD COLUMN {name} {kind}")
     conn.commit()
 
 

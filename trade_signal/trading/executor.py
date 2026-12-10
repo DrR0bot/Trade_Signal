@@ -7,6 +7,10 @@ One call to run_cycle() does two things while the market is open:
 Safety: paper account only (enforced by AlpacaClient), whole shares, a fixed amount
 per trade, a daily budget, never more than the cash in the account, one buy order per
 filing, one position per stock, and a STOP file that halts new buying.
+
+Every order carries an id of our own, so an order that reached Alpaca but was not
+recorded here (a crash in between) is found again instead of being placed twice.
+An order that ends partly filled is counted, and only the remaining shares are sold.
 """
 
 from __future__ import annotations
@@ -26,6 +30,7 @@ LOG = logging.getLogger("trade_signal.trader")
 
 # Order statuses after which nothing more will happen to an order.
 DEAD = {"canceled", "expired", "rejected"}
+MAX_SELL_ORDERS = 20  # stops or sales placed for one trade before giving up
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,35 @@ class TradeSettings:
 def buy_order_id(accession: str) -> str:
     """Our own id for the buy order. Alpaca refuses a second order with the same id."""
     return f"ts-{accession}-buy"
+
+
+def _place_once(client, accession: str, kind: str, **fields) -> dict:
+    """Place a sell order under our own id, or return the one already working under it."""
+    for attempt in range(1, MAX_SELL_ORDERS + 1):
+        own_id = f"ts-{accession}-{kind}-{attempt}"
+        existing = client.order_by_client_id(own_id)
+        if existing is None:
+            return client.submit_order(client_order_id=own_id, **fields)
+        if existing["status"] not in DEAD:
+            return existing  # placed earlier but never recorded here
+    raise AlpacaError(f"{MAX_SELL_ORDERS} {kind} orders for {accession} ended without selling")
+
+
+def _remaining(trade) -> int:
+    """Shares still held: those bought minus those sold by orders that ended partly filled."""
+    return trade["qty"] - (trade["sold_qty"] or 0)
+
+
+def _retire(conn, trade, order, column: str):
+    """Forget an order that will do nothing more, counting any shares it did sell."""
+    filled = int(float(order.get("filled_qty") or 0))
+    fields = {column: None}
+    if filled:
+        fields["sold_qty"] = (trade["sold_qty"] or 0) + filled
+        fields["sold_value"] = (trade["sold_value"] or 0.0) + filled * float(order["filled_avg_price"])
+        LOG.info("%s: an order ended after selling %s of %s shares", trade["symbol"], filled, order.get("qty"))
+    trades.save(conn, trade["accession"], **fields)
+    return trades.get(conn, trade["accession"])
 
 
 def run_cycle(
@@ -233,9 +267,12 @@ def _check_buy(conn, client, trade, now, settings) -> str:
 
 
 def _place_stop(conn, client, trade) -> None:
-    order = client.submit_order(
+    order = _place_once(
+        client,
+        trade["accession"],
+        "stop",
         symbol=trade["symbol"],
-        qty=str(trade["qty"]),
+        qty=str(_remaining(trade)),
         side="sell",
         type="trailing_stop",
         trail_percent=str(trade["trail_pct"]),
@@ -256,7 +293,9 @@ def _check_holding(conn, client, trade, sessions, now, settings, pause) -> str:
         return _close(conn, trade, stop, "trailing_stop")
     if stop["status"] in DEAD:
         LOG.warning("Stop for %s was %s by Alpaca; placing a new one", trade["symbol"], stop["status"])
-        trades.save(conn, accession, stop_order_id=None)
+        trade = _retire(conn, trade, stop, "stop_order_id")
+        if _remaining(trade) == 0:
+            return _close(conn, trade, None, "trailing_stop")
         _place_stop(conn, client, trade)
         return "stop_placed"
     if _holding_time_is_up(trade, sessions, now, settings):
@@ -288,9 +327,12 @@ def _finish_exit(conn, client, trade, pause) -> str:
         else:
             client.cancel_order(trade["stop_order_id"])
             return "exit_pending"
-        trades.save(conn, accession, stop_order_id=None)
-    order = client.submit_order(
-        symbol=trade["symbol"], qty=str(trade["qty"]), side="sell", type="market", time_in_force="day"
+        trade = _retire(conn, trade, stop, "stop_order_id")
+        if _remaining(trade) == 0:  # the stop sold the last shares as it was cancelled
+            return _close(conn, trade, None, "trailing_stop")
+    order = _place_once(
+        client, accession, "sell",
+        symbol=trade["symbol"], qty=str(_remaining(trade)), side="sell", type="market", time_in_force="day",
     )
     trades.save(conn, accession, state=SELLING, sell_order_id=order["id"])
     LOG.info("Holding time is up for %s: market sell placed", trade["symbol"])
@@ -302,20 +344,33 @@ def _check_sell(conn, client, trade) -> str:
     if order["status"] == "filled":
         return _close(conn, trade, order, "time_limit")
     if order["status"] in DEAD:
-        trades.save(conn, trade["accession"], state=EXITING, sell_order_id=None)
+        trade = _retire(conn, trade, order, "sell_order_id")
+        if _remaining(trade) == 0:
+            return _close(conn, trade, None, "time_limit")
+        trades.save(conn, trade["accession"], state=EXITING)
         return "sell_retry"
     return "sell_pending"
 
 
 def _close(conn, trade, order, reason: str) -> str:
-    price = float(order["filled_avg_price"])
+    """Record the sale. `order` is the order that sold the last shares, or None if orders
+    that ended partly filled had already sold them all. The price is the average of all sales."""
+    sold_qty, sold_value = trade["sold_qty"] or 0, trade["sold_value"] or 0.0
+    if order is None:
+        price, sold_at = sold_value / sold_qty, datetime.now(timezone.utc).isoformat(timespec="seconds")
+    elif not sold_qty:
+        price, sold_at = float(order["filled_avg_price"]), order.get("filled_at")
+    else:
+        filled = int(float(order["filled_qty"]))
+        price = (sold_value + filled * float(order["filled_avg_price"])) / (sold_qty + filled)
+        sold_at = order.get("filled_at")
     trades.save(
         conn,
         trade["accession"],
         state=CLOSED,
         reason=reason,
         exit_price=price,
-        exit_time=order.get("filled_at"),
+        exit_time=sold_at,
     )
     change = 100 * (price / trade["entry_price"] - 1)
     LOG.info("Sold %s at $%s (%s): %+.2f%%", trade["symbol"], price, reason, change)

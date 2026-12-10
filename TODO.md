@@ -35,7 +35,9 @@ Alerts go to ntfy (phone push) and to `data/alerts.txt`. Discord was dropped.
 - [ ] Decide whether 10% owners (funds) should alert, or only officers and directors
 - [x] Bug fixed 2026-12-09: a filing whose download failed was retried only while it was still on the first page of the feed; one of seven failures that evening was never read (Phreesia, no purchase, so no alert was lost). Failed filings are now stored and retried every poll for 24 hours
 - [ ] **You:** restart `python -m trade_signal.run_form4` so the fix takes effect
-- [ ] Two alerts for one purchase: Douglas Emmett alerted twice within a minute for the same $999,735. Decide whether to merge alerts for the same stock and amount
+- [x] Duplicate alerts: when related filers each file the same purchase (identical lines, same holding afterwards), only the first alerts; the others are stored as `duplicate`. In the history this removes 2,376 of 32,990 alerts (7%)
+- [x] Correction: the two Douglas Emmett alerts of 2026-12-09 were not duplicates. The chief executive and the president each bought 109,500 shares; both alerts are right
+- [ ] Opportunity: say in the alert when another insider of the same company alerted recently (the Douglas Emmett case)
 
 ## 2. Check the signal on historical data
 
@@ -44,13 +46,17 @@ Alerts go to ntfy (phone push) and to `data/alerts.txt`. Discord was dropped.
 - [x] Historical prices: Alpaca daily prices since 2016, delisted companies included (`python -m trade_signal.research.daily_prices`)
 - [x] First study: return above small companies at 1, 5, 20, 60 trading days, buying at the next day's open, before costs (`python -m trade_signal.research.event_study`)
 - [ ] Not done: the pass rule was not written down before the 2022 to 2026 results were seen, so that period is no longer an untouched check
-- [ ] Filing times: fetch the exact acceptance time of each past filing, to test buying within minutes instead of the next morning (`python -m trade_signal.research.filing_times`; 16,500 of 32,990 fetched, 2016 to May 2021; run again to finish, about 55 minutes)
+- [x] Filing times: the exact acceptance time of each past filing (`python -m trade_signal.research.filing_times`; 32,990 filings, 102 without a file on EDGAR)
 - [x] Pass rule for the intraday study: agreed 2026-12-09 and recorded in the document, section 10, before any result was computed
 - [x] Minute-price downloader and study code written and tested on made-up data (`...research.minute_prices`, `...research.intraday_study`); the study refuses to run until all times and prices are present
 - [x] Minute prices fetched for the 1,976 market-hours filings of 2016 to May 2021, and for IWM for every minute since 2016; they agree with the daily prices (98.5% of day-end prices within 1%)
 - [x] Within-minutes study run on 2026-12-10 on 3,611 market-hours filings: **FAIL** against the pass rule. After 0.4% costs: +0.53% in 2016 to 2021 (t 3.7), +0.03% in 2022 to 2026 (t 0.1). Two filings recomputed by hand match
 - [x] Exploratory, same data: trailing stops of 3%, 5% and 8% did worse than holding in both periods; selling at the same day's close lost in both periods
 - [x] Exploratory, settings fixed before the run: the "elevator" exit (sell on a drop from the high, only in profit, with a hard stop). File defaults (1.5% drop, 0.5% profit, 2% stop): -0.12% early, -0.26% late. Scaled to each stock's typical daily move: -0.02% early, -0.07% late, held 2.3 sessions instead of 5. Both below holding after 0.4% costs
+- [x] Pass rule for the after-hours study: agreed 2026-12-10 and recorded in the document, section 11, before any after-hours price was downloaded (0.7% assumed for the round trip)
+- [x] After-hours downloader and study code written and tested on made-up data; 12,743 filings accepted between 16:00 and 19:30 Eastern qualify
+- [ ] **You:** run `python -m trade_signal.research.minute_prices --evening` (about 90 minutes; safe to stop and start again), then tell me
+- [ ] Run the after-hours study (`python -m trade_signal.research.evening_study`) and record the verdict
 - [ ] Decide what follows the failed test (the rule forbids re-tuning on the same data and calling it a pass)
 - [ ] Study weaknesses to fix: bankrupt companies are valued at their last price; results are before costs; 14,000 filings dropped by the price check have not been inspected
 - [x] Live filter: reported price must be within 30% of the market price (the history shows preferred shares and typing errors reported as purchases)
@@ -76,6 +82,7 @@ account to check that real orders behave like the replay.
 - [x] Stocks Alpaca cannot trade are skipped by the trader (on day one, 3 of 17 purchase filings were for two off-exchange stocks, CBKM and CWGL)
 - [x] Paper executor: `python -m trade_signal.run_trader` buys each alert and manages the sale (checked live: 2 paper purchases with trailing stops on 2026-12-09)
 - [x] Safety limits: paper keys only, $110 per alert, $330 per session, never more than account cash, one order per filing, one position per stock, `data/STOP` file halts buying
+- [x] Hardening (2026-12-10): stops and sales carry our own order id, so an order placed but not recorded after a crash is found again and not placed twice; an order that ends partly filled is counted and only the remaining shares are sold. Tested with a fake broker only, not yet seen on the paper account
 - [x] Baseline rule: limit buy at the ask within 30 minutes of the filing, skipped while bid and ask are more than 1% apart; 5% trailing stop; sale before the close of session 5
 - [ ] **You:** run `python -m trade_signal.run_trader` in a second terminal, next to the alert loop
 - [x] Cost report built: `python -m trade_signal.trading.costs` measures each paper purchase and sale against the prices the studies assume, and counts alerts not bought by reason (quotes, too late, budget, not tradable)
