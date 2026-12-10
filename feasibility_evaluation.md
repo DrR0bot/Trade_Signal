@@ -622,7 +622,104 @@ These cannot change the verdict. Mean return above IWM, %.
 - **Filings with no evening trade did worse.** The less liquid stocks are not a hidden opportunity.
 - **The two periods are not alike.** Far more filings had an evening trade in the later years, so the early sample leans more towards liquid stocks.
 
-## 12. What I verified and what I did not
+## 12. Barred-window study: pass rule
+
+Agreed on 10 December 2026, before any earnings date was downloaded or any result computed. The rule is not to be changed once results are seen.
+
+### The question
+
+Most companies bar insiders from trading from around the end of each quarter until shortly after the results are published. Assume insiders are not honest: a purchase made inside that window, or reported after the legal deadline, may be someone acting on what they know. Do those purchases do better?
+
+### Definitions
+
+Both are known when the Form 4 arrives, so a live filter could use them.
+
+- **Barred window:** from 14 days before a quarter's end until that quarter's earnings release, both days included.
+  - **Quarter ends:** the period dates of the company's 10-Q and 10-K filings.
+  - **Earnings release:** the first 8-K with item 2.02 after the quarter's end, or the 10-Q or 10-K filing date if that comes first or no such 8-K exists.
+  - **Inside:** any purchase date in the filing (first to last) falls inside a window. A purchase made before the release came out is inside, even if the Form 4 arrives after it.
+  - **Unknown:** the company has no 10-Q or 10-K quarter end within 120 days before and after the purchase, for example foreign companies.
+- **Late filing:** the Form 4 is filed more than 2 business days after the earliest purchase in it. Business days skip weekends and US federal holidays.
+- **Events:** as in section 9, filings of the same stock on the same day form one event. An event is inside if any of its filings is inside, and late if any is late. It is unknown only if all of its filings are unknown.
+
+### The test
+
+- **Events:** the daily study of section 9, without those marked as pre-planned.
+- **Measure:** the 20-day return above small companies (IWM), bought at the open after the filing day, minus 0.4% for the round trip. Means cap each return at the 1st and 99th percentile; t comes from monthly means.
+
+### Pass or fail
+
+- **Barred-window test, pass:** in both periods (2016 to 2021 and 2022 to 2026), purchases inside the window average above zero after costs, with a t-statistic of 2 or more, and beat purchases outside it (unknown left out) by 0.5 points or more.
+- **Late-filing test, pass:** the same three conditions, for late filings against filings made on time.
+- **Fail:** anything else. Each test is judged on its own.
+
+### Reported but not part of the rule
+
+These are exploratory. They cannot turn a fail into a pass.
+
+- The same split under the live filter ($250K or more, no offering mention), and the 60-day return.
+- Filings after 30 September 2026, the only data not looked at before. There will be few.
+- **Amended Form 4s:** whether the buyer filed a 4/A before.
+- **News after the purchase:** how often an 8-K reporting a material agreement (item 1.01), an acquisition or sale (item 2.01) or a change of officers (item 5.02) follows within 30 days, against the company's usual rate. This is for understanding only: the news is not known when we buy.
+- **Late House reports:** the share filed more than 45 days after the trade. A count only; House returns are not tested.
+
+### Known limits before the results
+
+- **Company policies differ.** The 14 days and the release date are a common pattern, not each company's rule.
+- **Pre-planned purchases have only been marked since April 2023.** Before then, some plan purchases are among the others. They are rare (1,578 of 234,525 filings).
+- **The gain may come before we can buy.** If the results come out between the purchase and the Form 4, part of the move has happened. Measuring from the filing accounts for this.
+- **Dates on Form 4s contain errors.** A wrong purchase date can make a filing look late or move it into or out of a window.
+- **The late period is not untouched.** Sections 9 to 11 have used these filings.
+
+### Data used
+
+- **Earnings dates:** the SEC's bulk file of company filing lists, downloaded on 10 December 2026. 897,945 8-K, 10-Q and 10-K filings since 2015 for 7,434 of the 8,039 companies with a purchase filing since December 2015.
+- **Events:** 91,320 daily-study events from 2016 to September 2026, without those marked as pre-planned.
+  - **Inside:** 13,552 in 2016 to 2021 and 8,488 in 2022 to 2026.
+  - **Outside:** 35,152 and 24,319.
+  - **Unknown:** 4,800 and 5,009.
+- **Cleaning:** purchase dates before 2000 are Form 4 typos (such as year 0024). They count as unknown for the window and are not called late.
+- **Checked by hand:** three events inside a window (CMPO, GPMT, AGR), with their quarter ends and releases, match the company's filings.
+
+### Result: fail on both tests (run on 10 December 2026)
+
+Return above small companies (IWM) over 20 trading days, %, after 0.4% costs.
+
+| Test | Period | Events | Mean | Median | t | Other group | Lead |
+|---|---|---|---|---|---|---|---|
+| Inside the window, against outside | 2016 to 2021 | 13,552 | -0.34 | -1.20 | -1.5 | -0.01 | -0.33 |
+| | 2022 to 2026 | 8,488 | -1.84 | -2.26 | -4.6 | -0.42 | -1.42 |
+| Late filing, against on time | 2016 to 2021 | 3,592 | -0.30 | -1.00 | -1.1 | -0.12 | -0.18 |
+| | 2022 to 2026 | 2,344 | -1.51 | -1.41 | -4.2 | -0.70 | -0.81 |
+
+- **Neither rule is met.** Both groups did worse than the rest in both periods, the opposite of the idea.
+- **Most insiders respect the window.** Windows cover about 60% of calendar days, but only 27% of purchases fall inside one: 19% to 26% for officers and directors, and 54% to 56% for 10% owners, who are often not bound by a company's policy.
+
+### Exploratory results
+
+These cannot change the verdicts. Mean 20-day return above IWM after 0.4% costs, %.
+
+| Variant | 2016 to 2021 | 2022 to 2026 |
+|---|---|---|
+| Live filter, inside the window (against outside) | +0.45 (+0.58) | -2.28 (-0.31) |
+| Live filter, late (against on time) | +0.00 (+0.51) | -2.96 (-0.59) |
+| Officers, inside the window (against outside) | -0.56 (-0.04) | -1.81 (-0.57) |
+| Directors, inside the window (against outside) | -0.51 (-0.13) | -1.56 (-0.19) |
+| Buyer filed a Form 4/A before (against not) | -0.07 (-0.19) | -0.55 (-0.95) |
+| Inside the window and late (against all others) | -0.76 (-0.12) | -2.23 (-0.71) |
+
+- **Purchases inside the window did worse in every role.** Most were made 22 or more days before the results; only 6% were reported after the results came out.
+- **No sign of buying ahead of news.** Purchases inside the window were followed within 30 days by an 8-K reporting a material agreement in 14.1% of cases (the companies' usual rate was 14.2%), an acquisition or sale in 2.0% (2.1%) and a change of officers in 16.7% (16.1%).
+- **Late House reports:** 333 of 1,985 purchase lines (17%) in 17 of 315 reports were filed more than 45 days after the trade. The median was 26 days.
+- **No untouched filings yet.** The SEC data set ends on 30 September 2026.
+
+### What follows
+
+- **Insiders who buy when they are expected not to do not profit from it** in these data.
+- **"Inside the window" and "late filing" are candidates for excluding purchases, found after the fact.** They need filings after 30 September 2026 or paper results before any use. Even outside the window, the 2022 to 2026 mean stays below zero.
+- **Both are inputs for the combined model,** which needs its own pass rule.
+
+## 13. What I verified and what I did not
 
 Verified today from the sources below:
 
@@ -652,11 +749,13 @@ Not verified:
 - The differentiators in section 9: taken from abstracts and search summaries, not from reading each paper in full.
 - Cloud server prices.
 
-## 13. Sources
+## 14. Sources
 
 - [SEC: EDGAR hours and filing dates](https://www.sec.gov/submit-filings/filer-support-resources/how-do-i-guides/determine-status-my-filing)
 - [17 CFR 240.16a-3: Form 4 deadline](https://www.ecfr.gov/current/title-17/section-240.16a-3)
 - [SEC: Insider Transactions Data Sets](https://www.sec.gov/data-research/sec-markets-data/insider-transactions-data-sets)
+- [SEC: EDGAR application programming interfaces (company filing lists)](https://www.sec.gov/search-filings/edgar-application-programming-interfaces)
+- [SEC: Form 8-K and its items](https://www.sec.gov/files/form8-k.pdf)
 - [Jeng, Metrick, Zeckhauser: returns to insider trading](https://www.nber.org/papers/w6913)
 - [Cohen, Malloy, Pomorski: Decoding Inside Information](https://www.nber.org/papers/w16454)
 - [Ziobrowski et al.: Senate](https://www.cambridge.org/core/journals/journal-of-financial-and-quantitative-analysis/article/abs/abnormal-returns-from-the-common-stock-investments-of-the-us-senate/A39406479940758D59E09FDCB8EE9BEC)

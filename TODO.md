@@ -72,6 +72,11 @@ Alerts go to ntfy (phone push) and to `data/alerts.txt`. Discord was dropped.
 - [x] Research was paused on 2026-12-09 and resumed the same day for one experiment: buying within minutes of the filing
 - [x] Four differentiators tested on the daily study, exploratory, definitions fixed before the run (`python -m trade_signal.research.differentiators`; 20-day return above IWM, before costs). Only "finance chief" held in both periods under the live filter (+1.33% early, +1.66% late, on 309 and 251 events). Past record, price fall and chief executive did not; "after a silence" was positive in both periods but not above the rest in the early one
 - [ ] Candidates only, not yet usable: finance chief, and first purchase after a year's silence. Confirm on filings after 2026-09-30 or on paper results before using either
+- [x] Pass rule for the barred-window study (assume insiders are not honest): agreed 2026-12-10 and recorded in the document, section 12, before any earnings date was downloaded
+- [x] Earnings dates from the SEC's bulk file of company filing lists (`python -m trade_signal.research.company_filings`): 897,945 8-K, 10-Q and 10-K filings for 7,434 of 8,039 companies
+- [x] Barred-window study run on 2026-12-10 (`python -m trade_signal.research.barred_window`): **FAIL** on both tests, in the opposite direction. After 0.4% costs, 2022 to 2026: inside the window -1.84% (t -4.6) against -0.42% outside; late filings -1.51% (t -4.2) against -0.70% on time. Inside-window purchases did worse in every role and were followed by news at the usual rate. Three events checked by hand
+- [ ] Candidates only, for excluding purchases: inside the barred window, and late filing. Confirm on filings after 2026-09-30 or on paper results
+- [ ] Combined model: one predictive model on all variables, trained on 2016 to 2021 and tested on 2022 to 2026. Pass rule first
 
 ## 3. Trading through Alpaca (paper first)
 
