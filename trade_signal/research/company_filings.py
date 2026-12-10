@@ -7,6 +7,7 @@ Fetches the SEC's nightly bulk file of company filing lists (about 1.6 GB) into
 data/raw/sec_submissions, resuming a partial download, then writes to history.sqlite:
     company_filings  one row per 8-K, 10-Q or 10-K of the companies in purchase_filings:
                      issuer_cik, form, filing_date, accepted (UTC), report_date, items
+    company_info     issuer_cik, sic (the company's industry code today)
 """
 
 from __future__ import annotations
@@ -32,8 +33,8 @@ KEEP_FROM = "2015-01-01"  # quarter ends from 2015 are needed for purchases earl
 CHUNK = 8 * 1024 * 1024
 
 
-def download(user_agent: str, path: Path = BULK_PATH) -> Path:
-    """Fetch the bulk file unless it is on disk, continuing a partial download."""
+def download(user_agent: str, path: Path = BULK_PATH, url: str = BULK_URL) -> Path:
+    """Fetch a bulk file unless it is on disk, continuing a partial download."""
     if path.exists():
         return path
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -42,7 +43,7 @@ def download(user_agent: str, path: Path = BULK_PATH) -> Path:
     headers = {"User-Agent": user_agent}
     if have:
         headers["Range"] = f"bytes={have}-"
-    with requests.get(BULK_URL, headers=headers, stream=True, timeout=120) as response:
+    with requests.get(url, headers=headers, stream=True, timeout=120) as response:
         if have and response.status_code != 206:  # the server ignored the range: start again
             have = 0
         response.raise_for_status()
@@ -94,6 +95,18 @@ def company_rows(archive: zipfile.ZipFile, cik: str, names: set[str]) -> list[di
     return rows
 
 
+def company_info(path: Path, ciks: list[str]) -> pd.DataFrame:
+    """Each company's industry code (SIC) as the SEC lists it today."""
+    rows = []
+    with zipfile.ZipFile(path) as archive:
+        names = set(archive.namelist())
+        for cik in ciks:
+            name = f"CIK{int(cik):010d}.json"
+            if name in names:
+                rows.append({"issuer_cik": cik, "sic": json.loads(archive.read(name)).get("sic") or None})
+    return pd.DataFrame(rows, columns=["issuer_cik", "sic"])
+
+
 def extract(path: Path, ciks: list[str]) -> pd.DataFrame:
     with zipfile.ZipFile(path) as archive:
         names = set(archive.namelist())
@@ -125,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     )]
     table = extract(path, ciks)
     table.to_sql("company_filings", conn, if_exists="replace", index=False)
+    company_info(path, ciks).to_sql("company_info", conn, if_exists="replace", index=False)
     conn.execute("CREATE INDEX IF NOT EXISTS company_filings_cik ON company_filings (issuer_cik)")
     conn.commit()
     conn.close()

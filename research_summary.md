@@ -1,12 +1,12 @@
 # Trade Signal: what the research has shown
 
-Written on 10 December 2026. The full method, figures and limits are in `feasibility_evaluation.md` (sections 9 to 12).
+Written on 10 December 2026. The full method, figures and limits are in `feasibility_evaluation.md` (sections 9 to 13).
 
 Returns are measured above small companies (the IWM fund). "Early" means 2016 to 2021 and "late" means 2022 to 2026.
 
 ## What we have learned
 
-1. **The insider-purchase signal was real in 2016 to 2021 and has not paid since 2022.** That holds for every way we bought it: next morning, within minutes, and the same evening. Three tests agreed in advance have failed: within minutes, after hours, and the barred window.
+1. **The insider-purchase signal was real in 2016 to 2021 and has not paid since 2022.** That holds for every way we bought it: next morning, within minutes, and the same evening. Four tests agreed in advance have failed: within minutes, after hours, the barred window, and a model combining all 33 variables.
 2. **Timing adds little.** Buying faster, or the same evening, gains about 0.4 points before costs, and costs take most of it.
 3. **Holding beat every exit rule tried.** Trailing stops and both elevator versions did worse. The tighter the stop, the worse the result.
 4. **The assumed costs were about right.** The measured round trip averages 0.38% in 2022 to 2026, against the 0.4% assumed. Stocks whose bid and ask were more than 1% apart lost after their real cost.
@@ -16,7 +16,8 @@ Returns are measured above small companies (the IWM fund). "Early" means 2016 to
    - A gap above 1% between bid and ask at the purchase lost after its real cost in both periods. The paper trader already refuses to buy those.
    - Purchases by finance chiefs held in both periods. This is a candidate only.
 7. **Insiders who buy when they are expected not to do not profit.** Purchases inside the barred window before results, and Form 4s filed late, did worse than the rest in both periods. Both are candidates for excluding purchases, found after the fact.
-8. **The 2022 to 2026 period is no longer clean.** It has been looked at many times, so any new filter needs filings after 30 September 2026, or paper results, to confirm it.
+8. **Machine learning does not rescue it.** A model combining every variable, including ten signs of noise, found nothing in 2016 to 2021 that predicts 2022 to 2026. A reinforcement-learning agent would learn from the same returns, so it would learn noise.
+9. **The 2022 to 2026 period is no longer clean.** It has been looked at many times, so any new filter needs filings after 30 September 2026, or paper results, to confirm it.
 
 ## Variables considered in each analysis
 
@@ -89,7 +90,25 @@ Returns are measured above small companies (the IWM fund). "Early" means 2016 to
 | 8-K within 30 days after the purchase | material agreement, acquisition or sale, change of officers | Followed at the companies' usual rates: no sign of buying ahead of news |
 | House report filed after the 45-day limit | late, on time | 17% of purchase lines; count only |
 
-### 7. Analyses that measured counts, not returns
+### 7. Combined model (pass rule agreed in advance; section 13)
+
+**Result: fail.** After 0.4% costs, 2022 to September 2026: the model's selections -1.25% (t -5.0) against -0.78% for the post's filter. Its error on 2021 was lowest after one round and rose after that, and the full 300-round model's scores had no relation to returns (correlation -0.005).
+
+| Variable | Definition |
+|---|---|
+| All variables of analyses 1, 4 and 6 | as defined there |
+| New insider | buyer filed a Form 3 for this company within 180 days |
+| Buyer also sells | buyer reported an open-market sale of this company within 365 days |
+| Other insiders selling | number of other owners who sold this company within 90 days |
+| Same-price group | another owner bought the same company on the same date at a price within 0.1% |
+| Price behaviour | 60-day volatility, 5-day change, price level |
+| Recent results | days since the last earnings release, and the move since then |
+| News before the purchase | officer change or material agreement in an 8-K within 30 days |
+| Industry | first two digits of the SIC code |
+| Market value | quoted close times the latest share count, and the purchase as a share of it |
+| Trading volume | average daily traded value over 20 days, and the purchase as a share of it |
+
+### 8. Analyses that measured counts, not returns
 
 - **Duplicate filings:** 12% of filings report the same purchase as another filing, which gave 2,376 extra alerts in the history. Purchases of the same amount by different insiders, like the two at Douglas Emmett, are separate purchases.
 - **House reports:** how often each minimum amount would alert, and the delay: the median purchase is filed 27 days after the trade. No House returns have been tested.

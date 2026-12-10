@@ -719,7 +719,115 @@ These cannot change the verdicts. Mean 20-day return above IWM after 0.4% costs,
 - **"Inside the window" and "late filing" are candidates for excluding purchases, found after the fact.** They need filings after 30 September 2026 or paper results before any use. Even outside the window, the 2022 to 2026 mean stays below zero.
 - **Both are inputs for the combined model,** which needs its own pass rule.
 
-## 13. What I verified and what I did not
+## 13. Combined model: pass rule
+
+Agreed on 10 December 2026, before any new input was built or any model trained. The rule is not to be changed once results are seen.
+
+### The question
+
+No single variable has held in 2022 to 2026. Does a model that combines every variable, including signs of noise, select purchases that pay after costs?
+
+### Events and target
+
+- **Events:** the daily study of section 9 (one per stock and filing day), 2016 to September 2026, without those marked as pre-planned.
+- **Target:** the 20-day return above small companies (IWM), bought at the open after the filing day, capped at the 1st and 99th percentile.
+- **Known at the time:** every input uses only what was public by the end of the filing day, because the purchase is at the next open.
+
+### Inputs
+
+From earlier studies, as defined there:
+
+- Purchase value (log), insiders buying within 30 days, number of filings that day, role, title, trader type, increase in stake, days from trade to filing, offering mentioned.
+- Buyer's earlier record and its count, buyer's last purchase of this stock, 60-day change, within 10% of the 250-day low.
+- Inside the barred window, late filing, buyer filed a Form 4/A before (section 12).
+
+New noise signs. For an event with several filings, the flags are true if any filing has them, and counts take the largest value.
+
+1. **New insider:** an owner filed a Form 3 for this company within the 180 days up to and including the filing day.
+2. **Buyer also sells:** an owner reported an open-market sale (code S) of this company in a Form 4 filed within the 365 days up to and including the filing day.
+3. **Other insiders selling:** the number of other owners who reported an open-market sale of this company in a Form 4 filed within the 90 days up to and including the filing day.
+4. **Same-price group:** another owner's purchase filing for the same company has the same first purchase date and an average price within 0.1%.
+5. **Price behaviour:** the standard deviation of daily returns over the 60 trading days to the filing day, the change over the last 5 trading days, and the log of the quoted close on the filing day.
+6. **Recent results:** days from the last earnings release (as defined in section 12) on or before the filing day, and the stock's change from the close before that release to the filing day's close.
+7. **News before the purchase:** an 8-K with item 5.02 (change of officers), and separately one with item 1.01 (material agreement), filed within the 30 days up to and including the filing day.
+8. **Industry:** the first two digits of the company's SIC code in the SEC's filing list (today's value, not the historical one).
+9. **Market value:** the quoted close on the filing day times the latest shares outstanding filed on or before the filing day (cover-page shares, or else balance-sheet shares, from the SEC's financial data), as a log. Also the purchase value as a share of market value.
+10. **Trading volume:** the average daily traded value (volume times average price) over the 20 trading days to the filing day, as a log. Also the purchase value as a share of it.
+
+A missing input stays missing; the model handles gaps itself.
+
+### Model
+
+- **Method:** gradient-boosted trees (scikit-learn's histogram version), with fixed settings: depth 3, learning rate 0.05, at least 200 events per leaf, L2 penalty 1.0, up to 300 rounds, random seed 0. Industry is a category; everything else is a number or a flag.
+- **Training:** filings from 2016 to 30 November 2021, so no 20-day return reaches into the test years. The number of rounds (up to 300) is the one with the lowest squared error on 2021 filings to 30 November when trained on filings from 2016 to 30 November 2020; the final model is then trained on 2016 to November 2021 with that number.
+- **Buying rule:** buy when the model's score is at or above the 90th percentile of its scores on the training events. The cut-off is fixed before the test.
+
+### Pass or fail
+
+Judged once, on filings from 2022 to September 2026, after 0.4% costs:
+
+- **Pass:** the selected purchases average above zero with a t-statistic of 2 or more (from monthly means), beat the post's filter ($250K or more, not pre-planned) by 0.5 points or more, and number at least 300.
+- **Fail:** anything else.
+
+### Reported but not part of the rule
+
+These are exploratory. They cannot turn a fail into a pass.
+
+- Retraining each year on all earlier years and testing on the next year.
+- Which inputs mattered most (permutation importance on the test years).
+- The 5-day return, and the model's selections under the live filter.
+
+### Known limits before the results
+
+- **The test years are not clean.** The choice of inputs was shaped by results seen in 2022 to 2026. A pass would still need filings after 30 September 2026 or paper results.
+- **A model can fit noise.** The fixed settings, the 200-event leaves and the single test are the guard.
+- **The cost is a flat 0.4%.** Measured quotes exist for only 3,611 filings.
+- **Industry is today's value.** A company that changed industry is placed in its current one.
+- **Share counts and volumes can contain errors,** such as share counts reported in thousands.
+
+### Data used
+
+- **Events:** 52,308 for training (2016 to November 2021) and 37,816 for the test (2022 to September 2026).
+- **New data, downloaded on 10 December 2026:**
+  - Form 3 filings and open-market sales: 259,934 and 660,554 owner rows from the SEC quarterly files.
+  - Share counts: 676,754, for 6,769 of 8,039 companies, from the SEC's bulk financial data.
+  - Industry codes: for 7,128 companies.
+  - Daily volume: 7,326 stocks from Alpaca.
+- **Coverage, checked before training without looking at returns:**
+  - Market value is known for 82% of events, industry for 88%, and traded value for 98%.
+  - Median market value about $360 million; median traded value about $2.2 million a day.
+- **Details fixed before any result:** "within N days" includes the filing day, the L2 penalty and seed are fixed, and the best number of rounds is the lowest squared error. Two runs stopped with errors before any output.
+
+### Result: fail (run on 10 December 2026)
+
+Return above small companies (IWM) over 20 trading days, %, after 0.4% costs, 2022 to September 2026.
+
+| Group | Events | Mean | Median | % positive | t |
+|---|---|---|---|---|---|
+| Selected by the model | 18,293 | -1.25 | -1.96 | 43.1 | -5.0 |
+| Post's filter ($250K or more) | 10,025 | -0.78 | -0.98 | 45.0 | -3.0 |
+| All test events | 37,816 | -0.75 | -0.99 | 45.1 | -3.9 |
+
+- **The rule is not met.** The selection averaged below zero and trailed the post's filter by 0.46 points.
+- **The model found nothing that carried forward.** On 2021, the squared error was lowest after one round (142.6) and rose with every round after it (148.1 at 300). What it learned from 2016 to 2020 did not hold in 2021.
+- **A flaw in the rule.** One round gives only 8 distinct scores, so ties at the cut-off selected 48% of test events instead of 10%. The 300-round check below shows that this does not change the verdict.
+
+### Exploratory results
+
+These cannot change the verdict.
+
+- **The full 300-round model fails too.** Its top tenth of scores averaged -1.77% (t -3.3). Its scores have almost no correlation with the test returns (-0.005). Both the top and bottom tenths did worst; the middle tenths were near zero.
+- **The single-round tree split on industry, the move since the last results, and the 60-day change.**
+- **Walk-forward:** retrained each year, the model's selections averaged +0.36%, +0.48% and +1.74% in 2018 to 2020, then -1.44%, -1.24%, -0.80%, -1.38%, -0.29% and -0.49% in 2021 to 2026.
+- **Under the live filter:** the selections averaged -0.72% against -0.70% for all live-filter events.
+
+### What follows
+
+- **No combination of the 33 inputs, learned on 2016 to 2021, picks purchases that pay in 2022 to 2026.**
+- **A reinforcement-learning agent trained on the same returns would learn noise,** so none was built.
+- **The paper trader and filings after 30 September 2026** remain the only clean evidence for the candidate filters.
+
+## 14. What I verified and what I did not
 
 Verified today from the sources below:
 
@@ -749,7 +857,7 @@ Not verified:
 - The differentiators in section 9: taken from abstracts and search summaries, not from reading each paper in full.
 - Cloud server prices.
 
-## 14. Sources
+## 15. Sources
 
 - [SEC: EDGAR hours and filing dates](https://www.sec.gov/submit-filings/filer-support-resources/how-do-i-guides/determine-status-my-filing)
 - [17 CFR 240.16a-3: Form 4 deadline](https://www.ecfr.gov/current/title-17/section-240.16a-3)
