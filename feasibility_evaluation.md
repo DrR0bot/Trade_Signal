@@ -827,7 +827,78 @@ These cannot change the verdict.
 - **A reinforcement-learning agent trained on the same returns would learn noise,** so none was built.
 - **The paper trader and filings after 30 September 2026** remain the only clean evidence for the candidate filters.
 
-## 14. What I verified and what I did not
+## 14. House purchases study: pass rule and result
+
+The rule was agreed on 10 December 2026, before any report was downloaded or any return computed. It is not to be changed once results are seen.
+
+### The question
+
+Do House members' stock purchases rise after the report is public, enough to pay for copying them?
+
+### The test
+
+- **Reports:** electronic transaction reports filed from 2016 to October 2026. Scanned reports hold no text and are left out.
+- **Trades:** purchases of a stock with a ticker whose range starts at $15,001 or more, as in the live House filter. Options are left out, because a put purchase is a bet on a fall.
+- **Events:** one per report and stock, bought at the open of the first trading day after the report's filing date.
+- **Measure:** the 20-day return above large companies (SPY), minus 0.2% for the round trip. Means cap each return at the 1st and 99th percentile; t comes from monthly means.
+- **Pass:** the 2022 to 2026 mean is above zero with a t-statistic of 2 or more, and the 2016 to 2021 mean is also above zero.
+- **Fail:** anything else.
+
+### Decided after the download, before any return
+
+- **Older reports give no asset type.** Reports from 2016 and 2017, and part of 2018 to 2022, have no "[ST]" code, and some write it in odd letter case ("[sT]"). A stock is therefore asset type ST in any letter case or, where no type is given, a ticker with no option words (call, put, option) in the description. 44 of 741 qualifying purchases without a code were left out as options.
+
+### Known limits
+
+- **Scanned reports are left out:** 41% of reports in 2016, falling to 13% in 2026. The early years lean towards members who file electronically.
+- **About 10% of rows in 2016 to 2020 could not be read** (340 to 550 a year; none from 2021 on).
+- **Amounts are ranges,** so each event counts the same.
+- **The filing date is a day, not a time.** If a report becomes public late in the day, the next-open purchase is slightly optimistic.
+
+### Data used
+
+- **Reports:** all 5,300 electronic reports from 2016 to October 2026 were downloaded and read, with 49,720 trades.
+- **Qualifying stock purchases:** 3,201 rows in 872 reports. That gives 2,705 events, of which 2,489 have prices. 343 House tickers were added to the daily prices.
+- **Delay:** the median from trade to filing was 28 days; the 75th percentile 39.
+- **Checked by hand:** two events recomputed from fresh price requests (CC 2023, VB 2018) match the study.
+
+### Result: fail (run on 10 December 2026)
+
+Return above large companies (SPY) over 20 trading days, %, after 0.2% costs.
+
+| Period | Events | Mean | Median | % positive | t |
+|---|---|---|---|---|---|
+| 2016 to 2021 | 1,375 | -0.72 | -0.72 | 43.7 | -2.2 |
+| 2022 to 2026 | 1,114 | +0.01 | -0.48 | 47.3 | 0.0 |
+
+- **The rule is not met.** The 2022 to 2026 mean is indistinguishable from zero, and the 2016 to 2021 mean is negative.
+
+### Exploratory results
+
+These cannot change the verdict. Mean return above SPY after 0.2% costs, %.
+
+| Variant | 2016 to 2021 | 2022 to 2026 |
+|---|---|---|
+| Bought the day after the trade (not possible in practice) | -0.30 | -0.61 |
+| Above small companies (IWM) instead | -0.55 | +0.14 |
+| At 0.4% costs | -0.92 | -0.19 |
+| $15,001 to $50,000 | -0.76 | -0.33 |
+| $50,001 to $100,000 | -0.38 | +1.53 (152 events, t 1.7) |
+| $100,001 to $250,000 | -1.17 | -0.67 |
+| $250,001 or more | +0.01 | +2.53 (42 events, t 1.0) |
+| Report filed after 45 days | -0.76 | +0.06 |
+| Member's earlier events gained | -0.54 | +0.01 |
+
+- **Members show no edge even at the trade itself.** Purchases bought the day after the trade did no better, so the reporting delay is not what removes the gain.
+- **The larger amounts were positive in 2022 to 2026 only,** on small samples. They are candidates at most.
+- **Call options:** 71 rows in 26 events, too few to judge.
+
+### What follows
+
+- **Copying House purchases does not pay** in these data, whether bought on the report or, hypothetically, on the trade.
+- **The House alerts are information, not a buy signal.**
+
+## 15. What I verified and what I did not
 
 Verified today from the sources below:
 
@@ -857,7 +928,7 @@ Not verified:
 - The differentiators in section 9: taken from abstracts and search summaries, not from reading each paper in full.
 - Cloud server prices.
 
-## 15. Sources
+## 16. Sources
 
 - [SEC: EDGAR hours and filing dates](https://www.sec.gov/submit-filings/filer-support-resources/how-do-i-guides/determine-status-my-filing)
 - [17 CFR 240.16a-3: Form 4 deadline](https://www.ecfr.gov/current/title-17/section-240.16a-3)

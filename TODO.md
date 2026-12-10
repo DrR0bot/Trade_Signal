@@ -117,10 +117,14 @@ Built on 2026-12-10 and run once against the live site into a throwaway database
 - [x] PDF parser for report tables; scanned reports are counted, not read. On all 509 reports of 2026: 442 read, 4,130 trades, matching an independent count of rows in every report; 67 scanned (13%)
 - [x] Alerts for House trades (`python -m trade_signal.run_house`, hourly): purchases of a stock or its options whose range starts at $15,001 or more, in reports filed in the last 7 days. In 2026 that is 59 reports, about one a week
 - [x] Trades of every report read are stored for research (tables `house_reports`, `house_trades`)
-- [ ] **You:** run `python -m trade_signal.run_house --once --dry-run` once (about a minute, stores the year so far), then leave `python -m trade_signal.run_house` running
+- [x] Live House collector running since 2026-12-10 (`python -m trade_signal.run_house`)
 - [x] Decided 2026-12-10: alerts start at the $15,001 range; scanned reports are counted and send nothing
 - [ ] Known limits: the index seems to change about once a day, so a report can be a day old when seen; the median purchase is filed 27 days after the trade; amounts are ranges
-- [ ] Not tested: whether House purchases are followed by a rise. The stored trades allow it once prices are joined
+- [x] Pass rule agreed 2026-12-10, before any report was downloaded; recorded in the document, section 14
+- [x] All 5,300 electronic reports from 2016 to October 2026 downloaded and read (`python -m trade_signal.research.house_history`): 49,720 trades. Older reports give no asset type; a ticker with no option words counts as a stock (decided before any return)
+- [x] House purchases study run on 2026-12-10 (`python -m trade_signal.research.house_study`): **FAIL**. After 0.2% costs, above SPY: -0.72% in 2016 to 2021 (t -2.2), +0.01% in 2022 to 2026 (t 0.0). Bought the day after the trade (not possible in practice) it is no better, so members show no edge to copy. Two events checked by hand
+- [ ] Candidates only: purchases of $50,001 or more were positive in 2022 to 2026 on small samples (152 and 42 events), not in 2016 to 2021
+- [ ] Parser: older reports leak field labels into the asset description and write some codes in odd case. Not needed for the live 2026 layout
 
 ## 5. Prediction-market wallets
 

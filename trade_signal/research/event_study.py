@@ -106,13 +106,13 @@ def load_prices(folder: Path = BARS_DIR) -> dict[str, pd.DataFrame]:
     return {field: table.reindex(days) for field, table in tables.items()}
 
 
-def forward_returns(events: pd.DataFrame, prices: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def forward_returns(events: pd.DataFrame, prices: dict[str, pd.DataFrame], benchmark: str = BENCHMARK) -> pd.DataFrame:
     """Add entry_price and, for each horizon, the return above the benchmark (in %)."""
     days = prices["open"].index.to_numpy()
     columns = {symbol: number for number, symbol in enumerate(prices["open"].columns)}
     opens = prices["open"].to_numpy()
     closes = prices["close"].ffill().to_numpy()  # a stock with no trade keeps its last price
-    bench = columns[BENCHMARK]
+    bench = columns[benchmark]
 
     entry_row = np.searchsorted(days, events["filing_date"].to_numpy(), side="right")
     column = events["symbol"].map(columns).to_numpy()

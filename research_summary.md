@@ -1,12 +1,12 @@
 # Trade Signal: what the research has shown
 
-Written on 10 December 2026. The full method, figures and limits are in `feasibility_evaluation.md` (sections 9 to 13).
+Written on 10 December 2026. The full method, figures and limits are in `feasibility_evaluation.md` (sections 9 to 14).
 
 Returns are measured above small companies (the IWM fund). "Early" means 2016 to 2021 and "late" means 2022 to 2026.
 
 ## What we have learned
 
-1. **The insider-purchase signal was real in 2016 to 2021 and has not paid since 2022.** That holds for every way we bought it: next morning, within minutes, and the same evening. Four tests agreed in advance have failed: within minutes, after hours, the barred window, and a model combining all 33 variables.
+1. **The insider-purchase signal was real in 2016 to 2021 and has not paid since 2022.** That holds for every way we bought it: next morning, within minutes, and the same evening. Four tests on insider purchases agreed in advance have failed: within minutes, after hours, the barred window, and a model combining all 33 variables.
 2. **Timing adds little.** Buying faster, or the same evening, gains about 0.4 points before costs, and costs take most of it.
 3. **Holding beat every exit rule tried.** Trailing stops and both elevator versions did worse. The tighter the stop, the worse the result.
 4. **The assumed costs were about right.** The measured round trip averages 0.38% in 2022 to 2026, against the 0.4% assumed. Stocks whose bid and ask were more than 1% apart lost after their real cost.
@@ -17,7 +17,8 @@ Returns are measured above small companies (the IWM fund). "Early" means 2016 to
    - Purchases by finance chiefs held in both periods. This is a candidate only.
 7. **Insiders who buy when they are expected not to do not profit.** Purchases inside the barred window before results, and Form 4s filed late, did worse than the rest in both periods. Both are candidates for excluding purchases, found after the fact.
 8. **Machine learning does not rescue it.** A model combining every variable, including ten signs of noise, found nothing in 2016 to 2021 that predicts 2022 to 2026. A reinforcement-learning agent would learn from the same returns, so it would learn noise.
-9. **The 2022 to 2026 period is no longer clean.** It has been looked at many times, so any new filter needs filings after 30 September 2026, or paper results, to confirm it.
+9. **House members show no edge to copy.** Their stock purchases did not beat SPY after costs, even if bought the day after the trade rather than after the report.
+10. **The 2022 to 2026 period is no longer clean.** It has been looked at many times, so any new filter needs filings after 30 September 2026, or paper results, to confirm it.
 
 ## Variables considered in each analysis
 
@@ -108,7 +109,20 @@ Returns are measured above small companies (the IWM fund). "Early" means 2016 to
 | Market value | quoted close times the latest share count, and the purchase as a share of it |
 | Trading volume | average daily traded value over 20 days, and the purchase as a share of it |
 
-### 8. Analyses that measured counts, not returns
+### 8. House purchases (pass rule agreed in advance; section 14)
+
+**Result: fail.** Bought at the open after the report, 20 days above SPY after 0.2% costs: -0.72% in 2016 to 2021 (t -2.2), +0.01% in 2022 to 2026 (t 0.0).
+
+| Variable | Groups | Finding |
+|---|---|---|
+| When bought | after the report; the day after the trade (not possible in practice) | No edge either way |
+| Benchmark | SPY, IWM | No difference to the verdict |
+| Amount (lower end, per event) | $15K-50K, $50K-100K, $100K-250K, $250K or more | $50K or more positive in 2022 to 2026 only, on small samples |
+| Report filed after the 45-day limit | late, on time | No difference |
+| Member's earlier record | gained, lost, fewer than 2 known | No difference |
+| Call options, measured on the stock | | 26 events, too few |
+
+### 9. Analyses that measured counts, not returns
 
 - **Duplicate filings:** 12% of filings report the same purchase as another filing, which gave 2,376 extra alerts in the history. Purchases of the same amount by different insiders, like the two at Douglas Emmett, are separate purchases.
 - **House reports:** how often each minimum amount would alert, and the delay: the median purchase is filed 27 days after the trade. No House returns have been tested.
@@ -118,4 +132,4 @@ Returns are measured above small companies (the IWM fund). "Early" means 2016 to
 - **Company traits:** market value, analyst coverage and sector. These need data we do not have.
 - **Insider sales:** only purchases were studied.
 - **Combinations of variables:** each was tested on its own. Published work suggests combinations work best over short holding periods.
-- **Returns after Congress trades and prediction-market wallets:** both untested.
+- **Returns after Senate trades and prediction-market wallets:** both untested.
