@@ -147,6 +147,19 @@ class AlpacaClient:
             return None
         return Quote(bid=quote["bp"], ask=quote["ap"], time=datetime.fromisoformat(quote["t"]))
 
+    def quote_before(self, symbol: str, moment: datetime, since: datetime, look: int = 10) -> Quote | None:
+        """The last usable full-market bid and ask at or before `moment`, not older than `since`.
+
+        A quote is usable if both sides are present and the bid is not above the ask.
+        Only the `look` newest quotes are examined. Historical quotes are free once 15 minutes old.
+        """
+        params = {"start": _utc(since), "end": _utc(moment), "feed": "sip", "limit": look, "sort": "desc"}
+        data = self._get(DATA_URL, f"/v2/stocks/{symbol}/quotes", params)
+        for raw in data.get("quotes") or []:
+            if raw.get("bp") and raw.get("ap") and raw["bp"] <= raw["ap"]:
+                return Quote(bid=raw["bp"], ask=raw["ap"], time=datetime.fromisoformat(raw["t"]))
+        return None
+
     def daily_bars(
         self, symbols: list[str], start: date, end: date, adjustment: str = "all"
     ) -> dict[str, list[dict]]:

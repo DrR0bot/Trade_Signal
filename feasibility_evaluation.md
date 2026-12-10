@@ -501,6 +501,48 @@ Return above IWM, %, after 0.4% costs, same filings.
 - **Break-even cost.** By rough arithmetic on these averages, the scaled version beats holding per session only if a round trip costs under about 0.25%.
 - **Limits.** None of the 2022 to 2026 figures is distinguishable from zero. Sessions held is an average over both periods. 45 early filings lacked the price history to scale.
 
+### Exploratory: the measured gap between bid and ask (run on 10 December 2026)
+
+The rule assumed 0.4% for a round trip. Alpaca serves past full-market quotes, so the gap was measured for the filings the study bought. The choices were fixed before any gap was seen:
+
+- **Purchase:** the last usable quote at or before the start of the purchase minute. **Sale:** the last usable quote at or before the close of session 5.
+- **Usable:** both sides present and the bid not above the ask. 3,607 of the 3,611 filings have one on both sides.
+- **Cost of a round trip:** half the gap at the purchase plus half the gap at the sale, in % of the midpoint.
+
+| Period | Median gap at purchase | Median round trip | Mean round trip | Gap at purchase above 1% |
+|---|---|---|---|---|
+| 2016 to 2021 | 0.20% | 0.18% | 0.50% | 9.2% of filings |
+| 2022 to 2026 | 0.24% | 0.22% | 0.38% | 10.5% of filings |
+
+Return above IWM, %, held to the close of session 5, same 3,607 filings.
+
+| Cost taken off | 2016 to 2021 | 2022 to 2026 | t, 2022 to 2026 |
+|---|---|---|---|
+| Flat 0.4% (the rule) | +0.53 | +0.04 | 0.2 |
+| Each filing's own cost | +0.54 | +0.06 | 0.1 |
+| Own cost, purchase half only | +0.68 | +0.20 | 1.0 |
+
+- **The assumption was about right on average.** Measuring the cost does not change the picture: the 2022 to 2026 result stays indistinguishable from zero.
+- **The typical stock costs half the average.** About 1 filing in 10 has a gap above 1% at the purchase, and those pull the mean up.
+- **The purchase half only** is shown because the study sells at the closing auction, where there is no gap to pay.
+
+The paper trader does not buy while the gap is above 1%, a limit set on 9 December before this data. The same results split at that limit, each filing's own cost taken off; no other threshold was tried:
+
+| Gap at the purchase | Filings | 2016 to 2021 | 2022 to 2026 | t, 2022 to 2026 |
+|---|---|---|---|---|
+| 1% or less | 3,256 | +0.59 | +0.20 | 0.7 |
+| Above 1% | 351 | -0.41 | -1.31 | -2.6 |
+
+- **Wide-gap stocks lost after their real cost in both periods.** At a flat 0.4% they looked like the best group of 2016 to 2021 (+1.85%); the flat cost hid what they cost to trade.
+- **The limit helps but does not rescue the signal.** Under it, 2022 to 2026 is +0.20% with a median of +0.01%.
+
+Limits:
+
+- **A quote is a snapshot.** The gap a moment later can differ, and the size on offer was not checked.
+- **The sale quote may overstate the cost.** Some are stamped exactly at the close.
+- **The trader waits rather than skips.** It keeps trying for 30 minutes while the gap is wide, so its purchases are not exactly the "1% or less" group.
+- **Exploratory.** The rule fixed 0.4% in advance, and its verdict stands.
+
 ### What follows
 
 - The cost actually paid on the paper account replaces the assumed 0.4%.
